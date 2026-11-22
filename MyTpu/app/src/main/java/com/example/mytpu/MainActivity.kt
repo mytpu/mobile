@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,15 +79,24 @@ class MainActivity : ComponentActivity() {
 private fun SignedInScreen(profile: UserProfile, viewModel: AuthViewModel, openBrowser: (Uri) -> Boolean) {
     var showSchedule by rememberSaveable { mutableStateOf(false) }
     if (showSchedule) {
-        ScheduleScreen(
-            state = viewModel.scheduleState,
-            onSearch = viewModel::searchSchedule,
-            onBack = {
-                viewModel.closeSchedule()
-                showSchedule = false
-            },
-            openCalendar = { openBrowser(Uri.parse(it)) }
-        )
+        LaunchedEffect(Unit) { viewModel.discoverCalendar() }
+        val calendar = viewModel.calendarState
+        if (calendar != null) {
+            CalendarScreen(calendar, viewModel::selectCalendar, viewModel::closeCalendar)
+        } else {
+            ScheduleScreen(
+                state = viewModel.scheduleState,
+                availability = viewModel.calendarAvailability,
+                onDiscover = viewModel::discoverCalendar,
+                onDemo = { viewModel.selectCalendar("day", null) },
+                onSearch = viewModel::searchSchedule,
+                onBack = {
+                    viewModel.closeSchedule()
+                    showSchedule = false
+                },
+                openCalendar = { openBrowser(Uri.parse(it)) }
+            )
+        }
     } else {
         MainScreen(profile, viewModel, onSchedule = { showSchedule = true }) {
             viewModel.logout { openBrowser(it) }

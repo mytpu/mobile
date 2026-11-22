@@ -27,4 +27,19 @@
     <string name="schedule_error">Не удалось найти расписание. Попробуйте снова.</string>
     <string name="schedule_timeout">Источник расписания не ответил вовремя.</string>
     <string name="schedule_rate_limit">Слишком много запросов. Попробуйте немного позже.</string>
+    <string name="calendar_open">Открыть демо-расписание</string>
+    <string name="calendar_close">К поиску расписания</string>
+    <string name="calendar_demo">Демонстрационные данные</string>
+    <string name="calendar_group">Группа %1$s</string>
+    <string name="calendar_today">Сегодня</string>
+    <string name="calendar_previous">Пред. неделя</string>
+    <string name="calendar_next">След. неделя</string>
+    <string name="calendar_day">День</string>
+    <string name="calendar_week">Неделя</string>
+    <string name="calendar_empty">Пар нет</string>
+    <string name="calendar_time">%1$s – %2$s</string>
+    <string name="calendar_room">ауд. %1$s</string>
+    <string name="calendar_loading">Загружаем календарь…</string>
+    <string name="calendar_error">Не удалось загрузить демо-расписание.</string>
+    <string name="calendar_discover_error">Не удалось проверить доступность демо-расписания.</string>
 </resources>

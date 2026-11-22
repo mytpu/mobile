@@ -35,6 +35,21 @@ class AuthViewModel : ViewModel() {
         clearSession(R.string.auth_expired)
     }
     val scheduleState: ScheduleState get() = schedule.state
+    private val calendar = DemoCalendar(viewModelScope, ApiClient.calendar) { clearSession(R.string.auth_expired) }
+    internal val calendarAvailability: CalendarAvailability get() = calendar.availability
+    internal val calendarState: CalendarState? get() = calendar.state
+
+    internal fun discoverCalendar() {
+        val current = token ?: return
+        if (!isLoggingOut) calendar.discover(current)
+    }
+
+    internal fun selectCalendar(view: String, date: String?) {
+        val current = token ?: return
+        if (!isLoggingOut) calendar.select(view, date, current)
+    }
+
+    internal fun closeCalendar() = calendar.close()
 
     fun searchSchedule(query: String) {
         val current = token ?: return
@@ -43,6 +58,7 @@ class AuthViewModel : ViewModel() {
 
     fun closeSchedule() {
         schedule.reset()
+        calendar.reset()
     }
 
     fun loginUrl(): Uri {
@@ -156,6 +172,7 @@ class AuthViewModel : ViewModel() {
     private fun clearSession(error: Int? = null) {
         token = null
         schedule.reset()
+        calendar.reset()
         conversationId = null
         mlUserInput = ""
         mlResponse = ""

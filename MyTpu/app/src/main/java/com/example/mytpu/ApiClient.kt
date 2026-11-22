@@ -24,16 +24,21 @@ object ApiClient {
         .build()
 
     private val retrofit = retrofit(BuildConfig.WEB_ORIGIN, http)
+    private val scheduleRetrofit = scheduleRetrofit(BuildConfig.WEB_ORIGIN)
     val auth: AuthApi = retrofit.create(AuthApi::class.java)
     val assistant: MLApi = retrofit.create(MLApi::class.java)
-    val schedule: ScheduleApi = scheduleApi(BuildConfig.WEB_ORIGIN)
+    val schedule: ScheduleApi = scheduleRetrofit.create(ScheduleApi::class.java)
+    internal val calendar: CalendarApi = scheduleRetrofit.create(CalendarApi::class.java)
 
-    internal fun scheduleApi(baseUrl: String): ScheduleApi {
+    internal fun scheduleApi(baseUrl: String): ScheduleApi = scheduleRetrofit(baseUrl).create(ScheduleApi::class.java)
+    internal fun calendarApi(baseUrl: String): CalendarApi = scheduleRetrofit(baseUrl).create(CalendarApi::class.java)
+
+    private fun scheduleRetrofit(baseUrl: String): Retrofit {
         val client = http.newBuilder()
             .readTimeout(20, TimeUnit.SECONDS)
             .callTimeout(25, TimeUnit.SECONDS)
             .build()
-        return retrofit(baseUrl, client).create(ScheduleApi::class.java)
+        return retrofit(baseUrl, client)
     }
 
     private fun retrofit(baseUrl: String, client: OkHttpClient): Retrofit = Retrofit.Builder()

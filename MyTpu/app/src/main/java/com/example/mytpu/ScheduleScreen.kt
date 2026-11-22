@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ScheduleScreen(
     state: ScheduleState,
+    availability: CalendarAvailability,
+    onDiscover: () -> Unit,
+    onDemo: () -> Unit,
     onSearch: (String) -> Unit,
     onBack: () -> Unit,
     openCalendar: (String) -> Boolean
@@ -47,6 +50,16 @@ internal fun ScheduleScreen(
     ) {
         TextButton(onClick = onBack) { Text(stringResource(R.string.schedule_back)) }
         Text(stringResource(R.string.schedule_title), style = MaterialTheme.typography.headlineMedium)
+        when (availability) {
+            is CalendarAvailability.Enabled -> Button(onClick = onDemo) {
+                Text(stringResource(R.string.calendar_open))
+            }
+            CalendarAvailability.Failed -> {
+                Text(stringResource(R.string.calendar_discover_error), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onDiscover) { Text(stringResource(R.string.schedule_retry)) }
+            }
+            else -> Unit
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
