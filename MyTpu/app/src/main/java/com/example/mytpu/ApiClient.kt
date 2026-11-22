@@ -1,5 +1,6 @@
 package com.example.mytpu
 
+import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import retrofit2.Response
 import retrofit2.Retrofit
@@ -22,12 +23,22 @@ object ApiClient {
         .followSslRedirects(false)
         .build()
 
-    private val retrofit = Retrofit.Builder()
-        .baseUrl(BuildConfig.WEB_ORIGIN)
-        .client(http)
-        .addConverterFactory(GsonConverterFactory.create())
-        .build()
-
+    private val retrofit = retrofit(BuildConfig.WEB_ORIGIN, http)
     val auth: AuthApi = retrofit.create(AuthApi::class.java)
     val assistant: MLApi = retrofit.create(MLApi::class.java)
+    val schedule: ScheduleApi = scheduleApi(BuildConfig.WEB_ORIGIN)
+
+    internal fun scheduleApi(baseUrl: String): ScheduleApi {
+        val client = http.newBuilder()
+            .readTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(25, TimeUnit.SECONDS)
+            .build()
+        return retrofit(baseUrl, client).create(ScheduleApi::class.java)
+    }
+
+    private fun retrofit(baseUrl: String, client: OkHttpClient): Retrofit = Retrofit.Builder()
+        .baseUrl(baseUrl)
+        .client(client)
+        .addConverterFactory(GsonConverterFactory.create())
+        .build()
 }

@@ -14,4 +14,17 @@
     <string name="chat_loading">Думаю…</string>
     <string name="chat_error">Ответ не получен. Попробуйте ещё раз.</string>
     <string name="chat_expired">Диалог недоступен. Повторите вопрос, чтобы начать новый диалог.</string>
+    <string name="schedule_title">Расписание</string>
+    <string name="schedule_query">Группа, преподаватель или аудитория</string>
+    <string name="schedule_search">Найти расписание</string>
+    <string name="schedule_back">К профилю</string>
+    <string name="schedule_loading">Ищем расписание…</string>
+    <string name="schedule_empty">Ничего не найдено</string>
+    <string name="schedule_summary">Показано %1$d из %2$d</string>
+    <string name="schedule_retry">Повторить</string>
+    <string name="schedule_open_calendar">Открыть расписание ТПУ</string>
+    <string name="schedule_invalid">Введите запрос длиной от 1 до 100 символов.</string>
+    <string name="schedule_error">Не удалось найти расписание. Попробуйте снова.</string>
+    <string name="schedule_timeout">Источник расписания не ответил вовремя.</string>
+    <string name="schedule_rate_limit">Слишком много запросов. Попробуйте немного позже.</string>
 </resources>

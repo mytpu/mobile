@@ -31,6 +31,19 @@ class AuthViewModel : ViewModel() {
     private var verifier: String? = null
     private var token: String? = null
     private var conversationId: String? = null
+    private val schedule = ScheduleSearch(viewModelScope, ApiClient.schedule) {
+        clearSession(R.string.auth_expired)
+    }
+    val scheduleState: ScheduleState get() = schedule.state
+
+    fun searchSchedule(query: String) {
+        val current = token ?: return
+        if (!isLoggingOut) schedule.submit(query, current)
+    }
+
+    fun closeSchedule() {
+        schedule.reset()
+    }
 
     fun loginUrl(): Uri {
         val random = ByteArray(32).also(SecureRandom()::nextBytes)
@@ -142,6 +155,7 @@ class AuthViewModel : ViewModel() {
 
     private fun clearSession(error: Int? = null) {
         token = null
+        schedule.reset()
         conversationId = null
         mlUserInput = ""
         mlResponse = ""

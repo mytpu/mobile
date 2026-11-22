@@ -23,6 +23,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -44,9 +48,7 @@ class MainActivity : ComponentActivity() {
                     is UiState.SignIn -> LoginScreen(state.error) {
                         if (!openBrowser(viewModel.loginUrl())) viewModel.browserUnavailable()
                     }
-                    is UiState.SignedIn -> MainScreen(state.profile, viewModel) {
-                        viewModel.logout { openBrowser(it) }
-                    }
+                    is UiState.SignedIn -> SignedInScreen(state.profile, viewModel, ::openBrowser)
                 }
             }
         }
@@ -73,7 +75,27 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MainScreen(profile: UserProfile, viewModel: AuthViewModel, onLogout: () -> Unit) {
+private fun SignedInScreen(profile: UserProfile, viewModel: AuthViewModel, openBrowser: (Uri) -> Boolean) {
+    var showSchedule by rememberSaveable { mutableStateOf(false) }
+    if (showSchedule) {
+        ScheduleScreen(
+            state = viewModel.scheduleState,
+            onSearch = viewModel::searchSchedule,
+            onBack = {
+                viewModel.closeSchedule()
+                showSchedule = false
+            },
+            openCalendar = { openBrowser(Uri.parse(it)) }
+        )
+    } else {
+        MainScreen(profile, viewModel, onSchedule = { showSchedule = true }) {
+            viewModel.logout { openBrowser(it) }
+        }
+    }
+}
+
+@Composable
+private fun MainScreen(profile: UserProfile, viewModel: AuthViewModel, onSchedule: () -> Unit, onLogout: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -90,6 +112,9 @@ private fun MainScreen(profile: UserProfile, viewModel: AuthViewModel, onLogout:
         }
         if (viewModel.logoutError) {
             Text(stringResource(R.string.auth_logout_error), color = MaterialTheme.colorScheme.error)
+        }
+        Button(onClick = onSchedule, enabled = !viewModel.isLoggingOut) {
+            Text(stringResource(R.string.schedule_title))
         }
 
         HorizontalDivider()
