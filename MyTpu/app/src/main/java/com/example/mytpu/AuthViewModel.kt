@@ -1,219 +1,164 @@
 package com.example.mytpu
 
+import android.net.Uri
+import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import java.io.IOException
+import java.security.MessageDigest
+import java.security.SecureRandom
 import kotlinx.coroutines.launch
 
 class AuthViewModel : ViewModel() {
-    private val api = ApiClient.api
-    private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
-    val uiState: StateFlow<UiState> = _uiState.asStateFlow()
-
-    private val isMockMode = true
-    private val isMockModeML = false
-
-    private var currentAccessToken: String? = null
-    private var currentRefreshToken: String? = null
-
-    init {
-        // Проверка сохранёного токена при запуске приложения
-        checkExistingToken()
-    }
-
-    fun retryAuth() {
-        _uiState.value = UiState.Loading
-        checkExistingToken()
-    }
-
-    //Первичный вход в систему
-    fun oauthLogin(network: String, socialToken: String) {
-        _uiState.value = UiState.Loading
-        viewModelScope.launch {
-            if (isMockMode) {
-                val mockTokens = AuthTokens(
-                    access_token = "mock_access_token_12345",
-                    refresh_token = "mock_refresh_token_67890",
-                    expires_in = 86400
-                )
-                saveTokens(mockTokens)
-                loadUserInfo(mockTokens.access_token)
-                return@launch
-            }
-
-            //запрос к API
-            try {
-                val request = OAuthRequest(
-                    network = network,
-                    accessToken = socialToken
-                )
-                val response = api.oauthLogin(request)
-
-                if (response.isSuccessful && response.body() != null) {
-                    saveTokens(response.body()!!)
-                    loadUserInfo(response.body()!!.access_token)
-                } else {
-                    handleError(response.code())
-                }
-            } catch (e: Exception) {
-                _uiState.value = UiState.Error("Ошибка сети: ${e.message}")
-            }
-        }
-    }
-
-    //Получение данных пользователя
-    private suspend fun loadUserInfo(token: String) {
-        if (isMockMode) {
-            _uiState.value = UiState.Success(
-                UserSession(
-                    name = "Иванов Иван Иванович",
-                    token = token,
-                    email = "ivanov@tpu.ru",
-                    group = "ИВТ-1234"
-                )
-            )
-            return
-        }
-
-        try {
-            val response = api.getUserInfo("Bearer $token")
-            if (response.isSuccessful && response.body() != null) {
-                val info = response.body()!!
-                _uiState.value = UiState.Success(
-                    UserSession(
-                        name = info.name,
-                        token = token,
-                        email = info.email,
-                        group = info.group
-                    )
-                )
-            } else {
-                _uiState.value = UiState.Error("Не удалось получить данные пользователя")
-            }
-        } catch (e: Exception) {
-            _uiState.value = UiState.Error("Ошибка загрузки данных: ${e.message}")
-        }
-    }
-
-    //Проверка токена при запуске
-    private fun checkExistingToken() {
-        viewModelScope.launch {
-            if (isMockMode) {
-                if (currentAccessToken != null) {
-                    loadUserInfo(currentAccessToken!!)
-                } else {
-                    _uiState.value = UiState.NotAuthenticated
-                }
-                return@launch
-            }
-
-            val savedToken = getSavedAccessToken()
-            if (savedToken != null) {
-                try {
-                    val response = api.validateToken(savedToken)
-                    if (response.isSuccessful) {
-                        loadUserInfo(savedToken) // Токен действителен
-                    } else {
-                        refreshExistingToken() // Токен устарел, попытка обновить
-                    }
-                } catch (e: Exception) {
-                    _uiState.value = UiState.NotAuthenticated
-                }
-            } else {
-                _uiState.value = UiState.NotAuthenticated
-            }
-        }
-    }
-
-    //Обновление токена
-    private fun refreshExistingToken() {
-        viewModelScope.launch {
-            val refreshToken = getSavedRefreshToken()
-            if (refreshToken != null) {
-                try {
-                    val response = api.refreshToken(refreshToken)
-                    if (response.isSuccessful && response.body() != null) {
-                        saveTokens(response.body()!!)
-                        loadUserInfo(response.body()!!.access_token)
-                    } else {
-                        _uiState.value = UiState.NotAuthenticated
-                    }
-                } catch (e: Exception) {
-                    _uiState.value = UiState.NotAuthenticated
-                }
-            } else {
-                _uiState.value = UiState.NotAuthenticated
-            }
-        }
-    }
-
-    //Обработка кодов ошибок
-    private fun handleError(code: Int) {
-        when (code) {
-            400 -> _uiState.value = UiState.Error("Неверные данные для входа")
-            401 -> _uiState.value = UiState.Error("Неавторизован. Проверьте данные.")
-            423 -> _uiState.value = UiState.Error("Приложение отключено администратором")
-            426 -> _uiState.value = UiState.Error("Требуется обновление приложения")
-            429 -> _uiState.value = UiState.Error("Слишком много запросов. Подождите.")
-            else -> _uiState.value = UiState.Error("Ошибка авторизации (Код: $code)")
-        }
-    }
-
-    //Временное хранение токенов в памяти
-    private suspend fun saveTokens(tokens: AuthTokens) {
-        currentAccessToken = tokens.access_token
-        currentRefreshToken = tokens.refresh_token
-        // реализация сохранения
-    }
-
-    private suspend fun getSavedAccessToken(): String? = currentAccessToken
-    private suspend fun getSavedRefreshToken(): String? = currentRefreshToken
-
+    var uiState by mutableStateOf<UiState>(UiState.SignIn())
+        private set
+    var isLoggingOut by mutableStateOf(false)
+        private set
+    var logoutError by mutableStateOf(false)
+        private set
     var mlUserInput by mutableStateOf("")
         private set
     var mlResponse by mutableStateOf("")
         private set
+    var chatError by mutableStateOf<Int?>(null)
+        private set
     var isMLProcessing by mutableStateOf(false)
         private set
 
-    // Функция обновления текста из UI
+    private var verifier: String? = null
+    private var token: String? = null
+    private var conversationId: String? = null
+
+    fun loginUrl(): Uri {
+        val random = ByteArray(32).also(SecureRandom()::nextBytes)
+        val key = encode(random)
+        verifier = key
+        return Uri.parse(BuildConfig.WEB_ORIGIN).buildUpon()
+            .appendEncodedPath("api/auth/mobile/start")
+            .appendQueryParameter("challenge", challenge(key))
+            .build()
+    }
+
+    fun browserUnavailable() {
+        verifier = null
+        uiState = UiState.SignIn(R.string.auth_browser_error)
+    }
+
+    fun finishLogin(result: Uri) {
+        if (!isReturn(result)) return
+        val key = verifier
+        if (key == null) {
+            if (uiState is UiState.SignIn) uiState = UiState.SignIn(R.string.auth_login_error)
+            return
+        }
+        if (result.getQueryParameter("attempt") != challenge(key)) return
+        verifier = null
+        val code = result.getQueryParameter("code")
+        if (code.isNullOrBlank() || result.getQueryParameter("error") != null) {
+            uiState = UiState.SignIn(R.string.auth_login_error)
+            return
+        }
+
+        uiState = UiState.Loading
+        viewModelScope.launch {
+            val session = try {
+                ApiClient.auth.exchange(MobileExchange(code, key)).body()
+            } catch (_: IOException) {
+                null
+            }
+            if (session == null) {
+                uiState = UiState.SignIn(R.string.auth_login_error)
+            } else {
+                token = session.token
+                uiState = UiState.SignedIn(session.profile)
+            }
+        }
+    }
+
+    fun logout(openBrowser: (Uri) -> Unit) {
+        val current = token ?: return
+        if (isLoggingOut) return
+        isLoggingOut = true
+        logoutError = false
+        viewModelScope.launch {
+            try {
+                val response = ApiClient.auth.logout("Bearer $current")
+                if (response.isSuccessful || response.code() == 401) {
+                    clearSession()
+                    val redirect = response.body()?.redirect?.let(Uri::parse)
+                    if (redirect?.scheme == "https" && redirect.host == "oauth.tpu.ru"
+                        && redirect.path == "/auth/logout"
+                    ) {
+                        openBrowser(redirect)
+                    }
+                } else {
+                    logoutError = true
+                }
+            } catch (_: IOException) {
+                logoutError = true
+            } finally {
+                isLoggingOut = false
+            }
+        }
+    }
+
     fun updateMLInput(text: String) {
         mlUserInput = text
     }
 
     fun sendToNeuralNetwork() {
-        if (mlUserInput.isBlank()) return
-
+        val current = token ?: return
+        if (isMLProcessing || isLoggingOut || mlUserInput.isBlank()) return
+        val message = mlUserInput
         isMLProcessing = true
-        mlResponse = "" // очистка старого ответа
-
+        chatError = null
         viewModelScope.launch {
-            if (isMockModeML) {
-                mlResponse = "Это заглушка ответа нейросети на запрос: \"$mlUserInput\". В реальном режиме здесь будет ответ от API."
-                isMLProcessing = false
-                return@launch
-            }
             try {
-                val request = MLRequest(message = mlUserInput)
-                val response = MLApiClient.api.sendMessage(request)
-
-                if (response.isSuccessful && response.body() != null) {
-                    mlResponse = response.body()!!.message
-                } else {
-                    mlResponse = "Ошибка API: ${response.code()}"
+                val response = ApiClient.assistant.sendMessage("Bearer $current", MLRequest(message, conversationId))
+                if (token != current) return@launch
+                val answer = response.body()
+                when {
+                    response.code() == 401 -> clearSession(R.string.auth_expired)
+                    response.code() == 404 && conversationId != null -> {
+                        conversationId = null
+                        chatError = R.string.chat_expired
+                    }
+                    answer == null || answer.message.isBlank() -> chatError = R.string.chat_error
+                    else -> {
+                        conversationId = answer.conversationId
+                        mlResponse = answer.message
+                    }
                 }
-            } catch (e: Exception) {
-                mlResponse = "Ошибка сети: ${e.message}"
+            } catch (_: IOException) {
+                if (token == current) chatError = R.string.chat_error
+            } finally {
+                isMLProcessing = false
             }
-            isMLProcessing = false
         }
     }
+
+    private fun clearSession(error: Int? = null) {
+        token = null
+        conversationId = null
+        mlUserInput = ""
+        mlResponse = ""
+        chatError = null
+        uiState = UiState.SignIn(error)
+    }
+
+    private fun isReturn(uri: Uri): Boolean {
+        if (uri.scheme == "https" && uri.host == BuildConfig.APP_LINK_HOST && uri.path == "/auth/return") {
+            return true
+        }
+        return BuildConfig.DEBUG && uri.scheme == "mytpu-demo" && uri.host == "auth" && uri.path == "/return"
+    }
+
+    private fun encode(bytes: ByteArray): String =
+        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+
+    private fun challenge(key: String): String =
+        encode(MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.US_ASCII)))
 }
-
-

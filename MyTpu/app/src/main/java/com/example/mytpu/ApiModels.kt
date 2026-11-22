@@ -1,34 +1,13 @@
 package com.example.mytpu
 
-data class OAuthRequest(
-    val network: String,
-    val accessToken: String,
-    val email: String? = null
-)
+data class UserProfile(val id: String, val name: String, val email: String)
 
-data class AuthTokens(
-    val access_token: String,
-    val refresh_token: String,
-    val expires_in: Int = 86400
-)
+class MobileExchange(val code: String, val verifier: String)
+class MobileSession(val token: String, val profile: UserProfile)
+data class LogoutResult(val redirect: String)
 
-data class UserInfo(
-    val id: String,
-    val name: String,
-    val email: String?,
-    val group: String? = null // Добавили группу
-)
-
-data class UserSession(
-    val name: String,
-    val token: String,
-    val email: String? = null,
-    val group: String? = null
-)
-
-sealed class UiState {
-    object Loading : UiState()
-    object NotAuthenticated : UiState()
-    data class Success(val user: UserSession) : UiState()
-    data class Error(val message: String) : UiState()
+sealed interface UiState {
+    data object Loading : UiState
+    data class SignIn(val error: Int? = null) : UiState
+    data class SignedIn(val profile: UserProfile) : UiState
 }

@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">MyTpu</string>
+    <string name="auth_title">Вход в «Мой ТПУ»</string>
+    <string name="auth_login_button">Войти через ТПУ</string>
+    <string name="auth_browser_error">Не удалось открыть браузер</string>
+    <string name="auth_login_error">Вход не завершён. Попробуйте снова.</string>
+    <string name="auth_expired">Сессия истекла. Войдите через ТПУ.</string>
+    <string name="auth_logout">Выйти</string>
+    <string name="auth_logout_error">Не удалось завершить сессию. Попробуйте снова.</string>
+    <string name="profile_title">Профиль</string>
+    <string name="chat_title">Помощник</string>
+    <string name="chat_placeholder">Введите ваш вопрос</string>
+    <string name="chat_send">Отправить запрос</string>
+    <string name="chat_loading">Думаю…</string>
+    <string name="chat_error">Ответ не получен. Попробуйте ещё раз.</string>
+    <string name="chat_expired">Диалог недоступен. Повторите вопрос, чтобы начать новый диалог.</string>
 </resources>

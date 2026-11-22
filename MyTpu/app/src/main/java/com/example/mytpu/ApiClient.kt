@@ -1,50 +1,33 @@
 package com.example.mytpu
+
+import okhttp3.OkHttpClient
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
-import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
-import retrofit2.http.PUT
-import retrofit2.http.Query
+
+interface AuthApi {
+    @POST("api/auth/mobile/exchange")
+    suspend fun exchange(@Body data: MobileExchange): Response<MobileSession>
+
+    @POST("api/auth/mobile/logout")
+    suspend fun logout(@Header("Authorization") authorization: String): Response<LogoutResult>
+}
 
 object ApiClient {
-    private const val BASE_URL = "https://api.tpu.ru/"
+    private val http = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
-    val api: TpuApi by lazy {
-        Retrofit.Builder()
-            .baseUrl(BASE_URL)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(TpuApi::class.java)
-    }
+    private val retrofit = Retrofit.Builder()
+        .baseUrl(BuildConfig.WEB_ORIGIN)
+        .client(http)
+        .addConverterFactory(GsonConverterFactory.create())
+        .build()
+
+    val auth: AuthApi = retrofit.create(AuthApi::class.java)
+    val assistant: MLApi = retrofit.create(MLApi::class.java)
 }
-
-interface TpuApi {
-
-    //Первичная авторизация через OAuth
-    @POST("auth/oauth")
-    suspend fun oauthLogin(
-        @Body request: OAuthRequest
-    ): Response<AuthTokens>
-
-    //Проверка/продление токена
-    @GET("auth/token")
-    suspend fun validateToken(
-        @Query("access_token") accessToken: String
-    ): Response<AuthTokens>
-
-    //Получение данных пользователя
-    @GET("auth/user")
-    suspend fun getUserInfo(
-        @Header("Authorization") token: String
-    ): Response<UserInfo>
-
-    //Обновление токена
-    @PUT("auth/token")
-    suspend fun refreshToken(
-        @Query("refresh_token") refreshToken: String
-    ): Response<AuthTokens>
-}
-

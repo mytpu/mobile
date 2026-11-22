@@ -1,154 +1,119 @@
 package com.example.mytpu
 
-
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mytpu.ui.theme.MyTpuTheme
 
 class MainActivity : ComponentActivity() {
+    private val viewModel: AuthViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        acceptReturn(intent)
         setContent {
             MyTpuTheme {
-                val viewModel: AuthViewModel = viewModel()
-                val uiState by viewModel.uiState.collectAsState()
-
-                when (uiState) {
-                    is UiState.Loading -> {
-                        // Экран загрузки
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                        }
+                when (val state = viewModel.uiState) {
+                    UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
-                    is UiState.NotAuthenticated -> {
-                        // Экран входа
-                        LoginScreen(viewModel = viewModel)
+                    is UiState.SignIn -> LoginScreen(state.error) {
+                        if (!openBrowser(viewModel.loginUrl())) viewModel.browserUnavailable()
                     }
-                    is UiState.Success -> {
-                        // Главная страница
-                        val user = (uiState as UiState.Success).user
-                        MainScreen(user = user, viewModel = viewModel)
-                    }
-                    is UiState.Error -> {
-                        // Экран ошибки с кнопкой "Попробовать снова"
-                        ErrorScreen(
-                            message = (uiState as UiState.Error).message,
-                            onRetry = { viewModel.retryAuth() }
-                        )
+                    is UiState.SignedIn -> MainScreen(state.profile, viewModel) {
+                        viewModel.logout { openBrowser(it) }
                     }
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        acceptReturn(intent)
+    }
+
+    private fun acceptReturn(intent: Intent) {
+        if (intent.action == Intent.ACTION_VIEW) intent.data?.let(viewModel::finishLogin)
+        intent.data = null
+    }
+
+    private fun openBrowser(uri: Uri): Boolean {
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
 }
 
 @Composable
-fun MainScreen(user: UserSession, viewModel: AuthViewModel) {
+private fun MainScreen(profile: UserProfile, viewModel: AuthViewModel, onLogout: () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.Top
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Главная страница", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(24.dp))
-
+        Text(stringResource(R.string.profile_title), style = MaterialTheme.typography.headlineMedium)
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("Данные из авторизации:", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(8.dp))
-                Text("Имя: ${user.name}")
-                Text("Email: ${user.email ?: "Не указан"}")
-                Text("Группа: ${user.group ?: "Не указана"}")
-                Spacer(Modifier.height(16.dp))
-                Text("Token: ${user.token.take(20)}...", style = MaterialTheme.typography.bodySmall)
+                Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                if (profile.email.isNotBlank()) Text(profile.email)
             }
         }
-
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = { /* Реализация выхода */ }) {
-            Text("Выйти")
+        Button(onClick = onLogout, enabled = !viewModel.isLoggingOut) {
+            Text(stringResource(R.string.auth_logout))
+        }
+        if (viewModel.logoutError) {
+            Text(stringResource(R.string.auth_logout_error), color = MaterialTheme.colorScheme.error)
         }
 
-        Spacer(Modifier.height(32.dp))
-        Divider()
-        Spacer(Modifier.height(16.dp))
-
-        Text("Спросить нейросеть:", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
-
-        // Поле ввода
+        HorizontalDivider()
+        Text(stringResource(R.string.chat_title), style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = viewModel.mlUserInput,
-            onValueChange = { viewModel.updateMLInput(it) },
+            onValueChange = viewModel::updateMLInput,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Введите ваш запрос...") },
-            enabled = !viewModel.isMLProcessing
+            label = { Text(stringResource(R.string.chat_placeholder)) },
+            enabled = !viewModel.isMLProcessing && !viewModel.isLoggingOut
         )
-
-        Spacer(Modifier.height(8.dp))
-
-        // Кнопка отправки
         Button(
-            onClick = { viewModel.sendToNeuralNetwork() },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !viewModel.isMLProcessing && viewModel.mlUserInput.isNotBlank()
+            onClick = viewModel::sendToNeuralNetwork,
+            enabled = !viewModel.isMLProcessing && !viewModel.isLoggingOut && viewModel.mlUserInput.isNotBlank()
         ) {
-            if (viewModel.isMLProcessing) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(if (viewModel.isMLProcessing) "Думаю..." else "Отправить запрос")
+            Text(stringResource(if (viewModel.isMLProcessing) R.string.chat_loading else R.string.chat_send))
         }
-
-        // Отображение ответа
+        viewModel.chatError?.let { error ->
+            Text(stringResource(error), color = MaterialTheme.colorScheme.error)
+        }
         if (viewModel.mlResponse.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-            ) {
-                Text(
-                    text = viewModel.mlResponse,
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Text(viewModel.mlResponse, modifier = Modifier.padding(16.dp))
             }
         }
-
-        Spacer(Modifier.height(32.dp))
     }
 }
-
-@Composable
-fun ErrorScreen(message: String, onRetry: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text("Ошибка", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(16.dp))
-        Text(message)
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onRetry) {
-            Text("Попробовать снова")
-        }
-    }
-}
-

@@ -1,39 +1,31 @@
 package com.example.mytpu
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun LoginScreen(viewModel: AuthViewModel) {
+fun LoginScreen(error: Int?, onLogin: () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Вход в приложение", style = MaterialTheme.typography.headlineMedium)
-        Spacer(modifier = Modifier.height(32.dp))
-
-        Button(
-            onClick = { viewModel.oauthLogin("vkontakte", "mock_token") },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Войти через ВКонтакте")
+        Text(stringResource(R.string.auth_title), style = MaterialTheme.typography.headlineMedium)
+        if (error != null) {
+            Text(stringResource(error), color = MaterialTheme.colorScheme.error)
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Button(
-            onClick = { viewModel.oauthLogin("ok", "mock_token") },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Войти через Одноклассники")
+        Button(onClick = onLogin) {
+            Text(stringResource(R.string.auth_login_button))
         }
     }
 }
