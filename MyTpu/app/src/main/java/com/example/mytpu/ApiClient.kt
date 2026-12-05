@@ -29,6 +29,7 @@ object ApiClient {
     val assistant: MLApi = retrofit.create(MLApi::class.java)
     val schedule: ScheduleApi = scheduleRetrofit.create(ScheduleApi::class.java)
     internal val calendar: CalendarApi = scheduleRetrofit.create(CalendarApi::class.java)
+    internal val academic: AcademicApi = scheduleRetrofit.create(AcademicApi::class.java)
 
     internal fun scheduleApi(baseUrl: String): ScheduleApi = scheduleRetrofit(baseUrl).create(ScheduleApi::class.java)
     internal fun calendarApi(baseUrl: String): CalendarApi = scheduleRetrofit(baseUrl).create(CalendarApi::class.java)

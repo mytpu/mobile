@@ -43,6 +43,7 @@ internal fun DemoShell(
 ) {
     var tab by rememberSaveable(profile.id) { mutableStateOf(DemoTab.HOME) }
     var scheduleOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
+    var academicOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
     var scheduleQuery by remember(profile.id) { mutableStateOf("") }
     val openSchedule = { scheduleOpen = true }
     val closeSchedule = {
@@ -53,7 +54,9 @@ internal fun DemoShell(
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            if (scheduleOpen) {
+            if (BuildConfig.DEBUG && academicOpen) {
+                AcademicScreen(viewModel) { academicOpen = false }
+            } else if (scheduleOpen) {
                 LaunchedEffect(Unit) { viewModel.discoverCalendar() }
                 val calendar = viewModel.calendarState
                 if (calendar != null) {
@@ -75,7 +78,7 @@ internal fun DemoShell(
                 when (tab) {
                     DemoTab.HOME -> HomeScreen(profile, openSchedule, { tab = DemoTab.CHAT })
                     DemoTab.SERVICES -> ServicesScreen(
-                        openSchedule, { tab = DemoTab.PROFILE }, { tab = DemoTab.CHAT }
+                        openSchedule, { tab = DemoTab.PROFILE }, { tab = DemoTab.CHAT }, { academicOpen = true }
                     )
                     DemoTab.CHAT -> AssistantScreen(viewModel)
                     DemoTab.PROFILE -> ProfileScreen(profile, theme, onTheme, viewModel.isLoggingOut, viewModel.logoutError) {
@@ -92,6 +95,7 @@ internal fun DemoShell(
                         selected = item == tab,
                         onClick = {
                             if (scheduleOpen) closeSchedule()
+                            academicOpen = false
                             tab = item
                         },
                         icon = { Icon(painterResource(item.icon), contentDescription = null) },

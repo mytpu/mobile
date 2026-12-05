@@ -53,7 +53,7 @@ internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistan
 
 @Composable
 internal fun ServicesScreen(
-    onSchedule: () -> Unit, onProfile: () -> Unit, onAssistant: () -> Unit
+    onSchedule: () -> Unit, onProfile: () -> Unit, onAssistant: () -> Unit, onAcademic: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
@@ -75,6 +75,9 @@ internal fun ServicesScreen(
                     services.forEach { service -> DemoAction(service.icon, service.name, service.hint, service.open) }
                 }
             }
+        }
+        if (BuildConfig.DEBUG) {
+            DemoAction(R.drawable.ic_demo_calendar, R.string.academic_title, R.string.calendar_demo, onAcademic)
         }
     }
 }

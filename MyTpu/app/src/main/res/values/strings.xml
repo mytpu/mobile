@@ -58,4 +58,23 @@
     <string name="theme_system">Как в системе</string>
     <string name="chat_composer_hint">Сообщение…</string>
     <string name="chat_tpu">Помощник ТПУ</string>
+    <string name="academic_title">Личные учебные данные</string>
+    <string name="academic_attendance">Посещаемость</string>
+    <string name="academic_grades">Оценки</string>
+    <string name="academic_loading">Загружаем учебные данные…</string>
+    <string name="academic_empty">Записей пока нет</string>
+    <string name="academic_error">Не удалось загрузить учебные данные.</string>
+    <string name="academic_timeout">Источник учебных данных не ответил вовремя.</string>
+    <string name="academic_unconfigured">Учебные данные не настроены на этом стенде.</string>
+    <string name="academic_forbidden">Для этой учётной записи раздел недоступен.</string>
+    <string name="academic_present">Присутствие</string>
+    <string name="academic_absent">Отсутствие</string>
+    <string name="academic_score">%1$d / %2$d</string>
+    <string name="academic_monday">Понедельник</string>
+    <string name="academic_tuesday">Вторник</string>
+    <string name="academic_wednesday">Среда</string>
+    <string name="academic_thursday">Четверг</string>
+    <string name="academic_friday">Пятница</string>
+    <string name="academic_saturday">Суббота</string>
+    <string name="academic_sunday">Воскресенье</string>
 </resources>
