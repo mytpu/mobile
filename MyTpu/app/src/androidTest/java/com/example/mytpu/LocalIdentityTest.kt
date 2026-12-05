@@ -79,7 +79,10 @@ class LocalIdentityTest {
                 it.updateMLInput("Где аудитория 403?")
                 it.sendToNeuralNetwork()
             }
-            scenario.awaitAuth { it.mlResponse.contains("https://rasp.tpu.ru") }
+            scenario.awaitAuth {
+                it.mlResponse.contains("https://rasp.tpu.ru") ||
+                    it.mlSources.any { source -> source.safeUrl()?.let(Uri::parse)?.host == "rasp.tpu.ru" }
+            }
             if (arguments.getString("demoFaults") == "true") {
                 verifyFailureAndExpiry(scenario)
             } else {

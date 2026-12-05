@@ -1,5 +1,6 @@
 package com.example.mytpu
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.example.mytpu.ui.theme.DemoSpacing
 
 @Composable
-internal fun AssistantScreen(viewModel: AuthViewModel) {
+internal fun AssistantScreen(viewModel: AuthViewModel, openBrowser: (Uri) -> Boolean) {
     val scroll = rememberScrollState()
     val focus = LocalFocusManager.current
     val enabled = !viewModel.isMLProcessing && !viewModel.isLoggingOut
@@ -64,6 +65,12 @@ internal fun AssistantScreen(viewModel: AuthViewModel) {
             verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
         ) {
             if (viewModel.mlQuestion.isNotEmpty()) {
+                TextButton(onClick = viewModel::newConversation, modifier = Modifier.align(Alignment.End),
+                    enabled = !viewModel.isLoggingOut) {
+                    Text(stringResource(R.string.chat_new_dialog))
+                }
+            }
+            if (viewModel.mlQuestion.isNotEmpty()) {
                 Surface(
                     modifier = Modifier.align(Alignment.End).widthIn(max = 300.dp),
                     shape = MaterialTheme.shapes.medium,
@@ -76,6 +83,16 @@ internal fun AssistantScreen(viewModel: AuthViewModel) {
             if (viewModel.mlResponse.isNotEmpty()) {
                 Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
                     Text(viewModel.mlResponse, Modifier.padding(DemoSpacing.page))
+                }
+            }
+            if (viewModel.mlSources.isNotEmpty()) {
+                Text(stringResource(R.string.chat_sources), style = MaterialTheme.typography.titleSmall)
+                viewModel.mlSources.forEach { source ->
+                    source.safeUrl()?.let { link ->
+                        TextButton(onClick = { openBrowser(Uri.parse(link)) }) {
+                            Text(source.title.orEmpty())
+                        }
+                    }
                 }
             }
             if (viewModel.isMLProcessing) Text(stringResource(R.string.chat_loading))

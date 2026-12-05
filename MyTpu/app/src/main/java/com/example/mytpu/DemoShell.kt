@@ -80,7 +80,7 @@ internal fun DemoShell(
                     DemoTab.SERVICES -> ServicesScreen(
                         openSchedule, { tab = DemoTab.PROFILE }, { tab = DemoTab.CHAT }, { academicOpen = true }
                     )
-                    DemoTab.CHAT -> AssistantScreen(viewModel)
+                    DemoTab.CHAT -> AssistantScreen(viewModel, openBrowser)
                     DemoTab.PROFILE -> ProfileScreen(profile, theme, onTheme, viewModel.isLoggingOut, viewModel.logoutError) {
                         viewModel.logout { openBrowser(it) }
                     }

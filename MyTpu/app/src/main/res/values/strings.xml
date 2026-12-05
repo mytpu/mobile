@@ -58,6 +58,8 @@
     <string name="theme_system">Как в системе</string>
     <string name="chat_composer_hint">Сообщение…</string>
     <string name="chat_tpu">Помощник ТПУ</string>
+    <string name="chat_sources">Источники</string>
+    <string name="chat_new_dialog">Новый диалог</string>
     <string name="academic_title">Личные учебные данные</string>
     <string name="academic_attendance">Посещаемость</string>
     <string name="academic_grades">Оценки</string>

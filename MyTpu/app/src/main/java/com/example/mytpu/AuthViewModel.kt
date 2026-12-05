@@ -26,6 +26,8 @@ class AuthViewModel : ViewModel() {
         private set
     var mlResponse by mutableStateOf("")
         private set
+    var mlSources by mutableStateOf<List<ChatSource>>(emptyList())
+        private set
     var chatError by mutableStateOf<Int?>(null)
         private set
     var isMLProcessing by mutableStateOf(false)
@@ -169,6 +171,7 @@ class AuthViewModel : ViewModel() {
         mlUserInput = ""
         mlQuestion = ""
         mlResponse = ""
+        mlSources = emptyList()
         chatError = null
         isMLProcessing = false
     }
@@ -180,6 +183,7 @@ class AuthViewModel : ViewModel() {
         if (input == mlUserInput) mlUserInput = ""
         mlQuestion = message
         mlResponse = ""
+        mlSources = emptyList()
         isMLProcessing = true
         chatError = null
         val generation = ++chatGeneration
@@ -203,6 +207,7 @@ class AuthViewModel : ViewModel() {
                     else -> {
                         conversationId = answer.conversationId
                         mlResponse = answer.message
+                        mlSources = answer.sources.orEmpty().filterNotNull().filter { it.safeUrl() != null }
                     }
                 }
             } catch (_: IOException) {
