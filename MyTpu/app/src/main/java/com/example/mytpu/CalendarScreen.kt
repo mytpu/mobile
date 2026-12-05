@@ -1,27 +1,40 @@
 package com.example.mytpu
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import com.example.mytpu.ui.theme.DemoSpacing
 
 @Composable
 internal fun CalendarScreen(state: CalendarState, onSelect: (String, String?) -> Unit, onBack: () -> Unit) {
@@ -32,22 +45,22 @@ internal fun CalendarScreen(state: CalendarState, onSelect: (String, String?) ->
 
     BackHandler(onBack = onBack)
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
+        verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
     ) {
         TextButton(onClick = onBack) { Text(stringResource(R.string.calendar_close)) }
         Text(stringResource(R.string.calendar_group, state.query.group), style = MaterialTheme.typography.headlineMedium)
         Text(stringResource(R.string.calendar_demo), style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            OutlinedIconButton(
                 onClick = { onSelect(state.query.view, previous) },
                 enabled = previous != null && state.result?.minDate?.let { previous >= it } == true
-            ) { Text(stringResource(R.string.calendar_previous)) }
+            ) { Icon(painterResource(R.drawable.ic_demo_chevron_left), stringResource(R.string.calendar_previous)) }
             TextButton(onClick = { onSelect("day", null) }) { Text(stringResource(R.string.calendar_today)) }
-            OutlinedButton(
+            OutlinedIconButton(
                 onClick = { onSelect(state.query.view, next) },
                 enabled = next != null && state.result?.maxDate?.let { next <= it } == true
-            ) { Text(stringResource(R.string.calendar_next)) }
+            ) { Icon(painterResource(R.drawable.ic_demo_chevron_right), stringResource(R.string.calendar_next)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = state.query.view == "day", onClick = { onSelect("day", date) },
@@ -55,20 +68,7 @@ internal fun CalendarScreen(state: CalendarState, onSelect: (String, String?) ->
             FilterChip(selected = state.query.view == "week", onClick = { onSelect("week", date) },
                 label = { Text(stringResource(R.string.calendar_week)) })
         }
-        if (monday != null) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(7) { offset ->
-                    val day = CalendarDates.shift(monday, offset)
-                    val dayLabel = CalendarDates.label(day)
-                    FilterChip(
-                        selected = day == date,
-                        onClick = { onSelect("day", day) },
-                        label = { Text(CalendarDates.label(day, short = true)) },
-                        modifier = Modifier.semantics { contentDescription = dayLabel }
-                    )
-                }
-            }
-        }
+        if (monday != null) CalendarDayPicker(monday, date) { onSelect("day", it) }
         when {
             state.loading -> Text(stringResource(R.string.calendar_loading))
             state.error != null -> {
@@ -83,8 +83,42 @@ internal fun CalendarScreen(state: CalendarState, onSelect: (String, String?) ->
 }
 
 @Composable
+private fun CalendarDayPicker(monday: String, selected: String?, onSelect: (String) -> Unit) {
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gutter = 2.dp
+        val columns = if (maxWidth >= DemoSpacing.touch * 7 + gutter * 6 && fontScale <= 1.15f) 7 else 4
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(DemoSpacing.small)) {
+            (0..6).chunked(columns).forEach { offsets ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gutter)) {
+                    offsets.forEach { offset ->
+                        val day = CalendarDates.shift(monday, offset)
+                        val active = day == selected
+                        val label = CalendarDates.label(day)
+                        Surface(
+                            modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small,
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        ) {
+                            Box(
+                                Modifier.sizeIn(minHeight = DemoSpacing.touch).semantics { contentDescription = label }
+                                    .selectable(active, role = Role.RadioButton) { onSelect(day) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(CalendarDates.label(day, short = true), textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DayCard(day: CalendarDay) {
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(CalendarDates.label(day.date), style = MaterialTheme.typography.titleMedium)
             if (day.lessons.isEmpty()) Text(stringResource(R.string.calendar_empty))

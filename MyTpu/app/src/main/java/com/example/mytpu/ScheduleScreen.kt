@@ -22,31 +22,36 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.example.mytpu.ui.theme.DemoSpacing
 
 @Composable
 internal fun ScheduleScreen(
     state: ScheduleState,
     availability: CalendarAvailability,
+    query: String,
+    onQuery: (String) -> Unit,
     onDiscover: () -> Unit,
     onDemo: () -> Unit,
     onSearch: (String) -> Unit,
     onBack: () -> Unit,
     openCalendar: (String) -> Boolean
 ) {
-    var query by remember { mutableStateOf("") }
     var browserError by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     val submit = {
         browserError = false
+        focus.clearFocus()
         onSearch(query)
     }
 
     BackHandler(onBack = onBack)
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
+        verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
     ) {
         TextButton(onClick = onBack) { Text(stringResource(R.string.schedule_back)) }
         Text(stringResource(R.string.schedule_title), style = MaterialTheme.typography.headlineMedium)
@@ -62,7 +67,7 @@ internal fun ScheduleScreen(
         }
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = onQuery,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.schedule_query)) },
             singleLine = true,

@@ -1,0 +1,114 @@
+package com.example.mytpu
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.example.mytpu.ui.theme.DemoSpacing
+
+@Composable
+internal fun AssistantScreen(viewModel: AuthViewModel) {
+    val scroll = rememberScrollState()
+    val focus = LocalFocusManager.current
+    val enabled = !viewModel.isMLProcessing && !viewModel.isLoggingOut
+    val canSend = enabled && viewModel.mlUserInput.isNotBlank()
+    val send = {
+        if (canSend) {
+            viewModel.sendToNeuralNetwork()
+            focus.clearFocus()
+        }
+    }
+    LaunchedEffect(viewModel.mlResponse, viewModel.chatError) {
+        if (viewModel.mlResponse.isNotEmpty() || viewModel.chatError != null) scroll.scrollTo(scroll.maxValue)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Row(
+                Modifier.fillMaxWidth().padding(DemoSpacing.page),
+                horizontalArrangement = Arrangement.spacedBy(DemoSpacing.gap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(painterResource(R.drawable.ic_demo_chat), null, tint = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.chat_tpu), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(DemoSpacing.page),
+            verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
+        ) {
+            if (viewModel.mlQuestion.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier.align(Alignment.End).widthIn(max = 300.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    contentColor = MaterialTheme.colorScheme.surface
+                ) {
+                    Text(viewModel.mlQuestion, Modifier.padding(DemoSpacing.page))
+                }
+            }
+            if (viewModel.mlResponse.isNotEmpty()) {
+                Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
+                    Text(viewModel.mlResponse, Modifier.padding(DemoSpacing.page))
+                }
+            }
+            if (viewModel.isMLProcessing) Text(stringResource(R.string.chat_loading))
+            viewModel.chatError?.let { error ->
+                Text(stringResource(error), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = viewModel::retryChat, enabled = enabled) {
+                    Text(stringResource(R.string.schedule_retry))
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Row(
+                Modifier.fillMaxWidth().padding(DemoSpacing.small),
+                horizontalArrangement = Arrangement.spacedBy(DemoSpacing.small),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = viewModel.mlUserInput, onValueChange = viewModel::updateMLInput,
+                    modifier = Modifier.weight(1f), enabled = enabled,
+                    label = { Text(stringResource(R.string.chat_composer_hint)) },
+                    shape = MaterialTheme.shapes.medium, maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() })
+                )
+                FilledIconButton(
+                    onClick = send, enabled = canSend,
+                    modifier = Modifier.sizeIn(minWidth = DemoSpacing.touch, minHeight = DemoSpacing.touch),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Icon(painterResource(R.drawable.ic_demo_send), stringResource(R.string.chat_send))
+                }
+            }
+        }
+    }
+}

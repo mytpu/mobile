@@ -17,7 +17,7 @@
     <string name="schedule_title">Расписание</string>
     <string name="schedule_query">Группа, преподаватель или аудитория</string>
     <string name="schedule_search">Найти расписание</string>
-    <string name="schedule_back">К профилю</string>
+    <string name="schedule_back">Назад</string>
     <string name="schedule_loading">Ищем расписание…</string>
     <string name="schedule_empty">Ничего не найдено</string>
     <string name="schedule_summary">Показано %1$d из %2$d</string>
@@ -42,4 +42,20 @@
     <string name="calendar_loading">Загружаем календарь…</string>
     <string name="calendar_error">Не удалось загрузить демо-расписание.</string>
     <string name="calendar_discover_error">Не удалось проверить доступность демо-расписания.</string>
+    <string name="demo_home">Главная</string>
+    <string name="demo_services">Сервисы</string>
+    <string name="demo_greeting">Привет, %1$s</string>
+    <string name="demo_schedule_hint">Группы, преподаватели и аудитории</string>
+    <string name="demo_personal_account">Личный кабинет</string>
+    <string name="demo_profile_hint">Профиль и настройки</string>
+    <string name="demo_assistant_hint">Задайте вопрос о ТПУ</string>
+    <string name="demo_signed_in">Вход через ТПУ</string>
+    <string name="demo_board">Учёба</string>
+    <string name="theme_heading">Тема оформления</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_graphite">Графит</string>
+    <string name="theme_system">Как в системе</string>
+    <string name="chat_composer_hint">Сообщение…</string>
+    <string name="chat_tpu">Помощник ТПУ</string>
 </resources>

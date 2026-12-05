@@ -1,58 +1,48 @@
 package com.example.mytpu.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.example.mytpu.R
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
+internal enum class DemoTheme(val label: Int) {
+    LIGHT(R.string.theme_light), DARK(R.string.theme_dark),
+    GRAPHITE(R.string.theme_graphite), SYSTEM(R.string.theme_system);
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+    companion object {
+        fun fromPreference(value: String?) = entries.firstOrNull { it.name == value } ?: SYSTEM
+    }
+}
 
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
-)
+internal object DemoSpacing {
+    val page = 16.dp
+    val gap = 12.dp
+    val small = 8.dp
+    val touch = 48.dp
+    val tile = 16.dp
+}
+
+internal fun DemoTheme.isDark(systemDark: Boolean) =
+    this == DemoTheme.DARK || this == DemoTheme.GRAPHITE || this == DemoTheme.SYSTEM && systemDark
 
 @Composable
-fun MyTpuTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+internal fun MyTpuTheme(theme: DemoTheme, content: @Composable () -> Unit) {
+    val colors = when (theme) {
+        DemoTheme.LIGHT -> LightPalette
+        DemoTheme.DARK -> DarkPalette
+        DemoTheme.GRAPHITE -> GraphitePalette
+        DemoTheme.SYSTEM -> if (isSystemInDarkTheme()) DarkPalette else LightPalette
     }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = colors,
         typography = Typography,
+        shapes = Shapes(
+            small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(DemoSpacing.tile),
+            large = RoundedCornerShape(DemoSpacing.tile)
+        ),
         content = content
     )
 }

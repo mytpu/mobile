@@ -1,0 +1,134 @@
+package com.example.mytpu
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.example.mytpu.ui.theme.DarkPalette
+import com.example.mytpu.ui.theme.DemoSpacing
+import com.example.mytpu.ui.theme.DemoTheme
+import com.example.mytpu.ui.theme.GraphitePalette
+import com.example.mytpu.ui.theme.LightPalette
+
+@Composable
+internal fun ProfileScreen(
+    profile: UserProfile,
+    theme: DemoTheme,
+    onTheme: (DemoTheme) -> Unit,
+    loggingOut: Boolean,
+    logoutError: Boolean,
+    onLogout: () -> Unit
+) {
+    val systemDark = isSystemInDarkTheme()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
+        verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
+    ) {
+        OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            Row(
+                Modifier.fillMaxWidth().padding(DemoSpacing.page),
+                horizontalArrangement = Arrangement.spacedBy(DemoSpacing.gap), verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier.size(52.dp), shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        val initials = profile.name.split(' ').filter(String::isNotBlank).take(2)
+                            .joinToString("") { it.take(1).uppercase() }
+                        Text(initials, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(profile.name, style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.demo_signed_in), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (profile.email.isNotBlank()) {
+                        Text(profile.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            Column(Modifier.padding(DemoSpacing.page), verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)) {
+                Text(stringResource(R.string.theme_heading), style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(DemoSpacing.small)) {
+                    listOf(DemoTheme.LIGHT, DemoTheme.DARK, DemoTheme.GRAPHITE).forEach { option ->
+                        ThemeTile(option, theme == option, Modifier.weight(1f)) { onTheme(option) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val systemLabel = stringResource(R.string.theme_system)
+                    Text(systemLabel, Modifier.weight(1f))
+                    Switch(
+                        checked = theme == DemoTheme.SYSTEM,
+                        onCheckedChange = {
+                            onTheme(if (it) DemoTheme.SYSTEM else if (systemDark) DemoTheme.DARK else DemoTheme.LIGHT)
+                        },
+                        modifier = Modifier.semantics { contentDescription = systemLabel }
+                    )
+                }
+            }
+        }
+        OutlinedButton(onClick = onLogout, enabled = !loggingOut, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.auth_logout))
+        }
+        if (logoutError) Text(stringResource(R.string.auth_logout_error), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun ThemeTile(theme: DemoTheme, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val preview = when (theme) {
+        DemoTheme.LIGHT, DemoTheme.SYSTEM -> LightPalette
+        DemoTheme.DARK -> DarkPalette
+        DemoTheme.GRAPHITE -> GraphitePalette
+    }
+    Surface(
+        modifier = modifier, shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(
+            if (selected) 2.dp else 1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(
+            Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick).padding(DemoSpacing.small),
+            verticalArrangement = Arrangement.spacedBy(DemoSpacing.small)
+        ) {
+            Surface(color = preview.background, shape = MaterialTheme.shapes.small) {
+                Column(Modifier.fillMaxWidth().height(54.dp).padding(DemoSpacing.small),
+                    verticalArrangement = Arrangement.spacedBy(DemoSpacing.small)) {
+                    Surface(Modifier.fillMaxWidth().height(10.dp), color = preview.primary,
+                        shape = MaterialTheme.shapes.small) {}
+                    Surface(Modifier.fillMaxWidth().height(14.dp), color = preview.surface,
+                        shape = MaterialTheme.shapes.small) {}
+                }
+            }
+            Text(stringResource(theme.label), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}

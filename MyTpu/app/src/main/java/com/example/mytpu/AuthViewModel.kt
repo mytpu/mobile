@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class AuthViewModel : ViewModel() {
@@ -21,6 +22,8 @@ class AuthViewModel : ViewModel() {
         private set
     var mlUserInput by mutableStateOf("")
         private set
+    var mlQuestion by mutableStateOf("")
+        private set
     var mlResponse by mutableStateOf("")
         private set
     var chatError by mutableStateOf<Int?>(null)
@@ -31,6 +34,8 @@ class AuthViewModel : ViewModel() {
     private var verifier: String? = null
     private var token: String? = null
     private var conversationId: String? = null
+    private var chatRequest: Job? = null
+    private var chatGeneration = 0L
     private val schedule = ScheduleSearch(viewModelScope, ApiClient.schedule) {
         clearSession(R.string.auth_expired)
     }
@@ -139,19 +144,48 @@ class AuthViewModel : ViewModel() {
     }
 
     fun sendToNeuralNetwork() {
+        sendMessage(mlUserInput)
+    }
+
+    fun retryChat() {
+        if (chatError != null) sendMessage(mlQuestion)
+    }
+
+    fun newConversation() {
+        chatGeneration++
+        chatRequest?.cancel()
+        chatRequest = null
+        conversationId = null
+        mlUserInput = ""
+        mlQuestion = ""
+        mlResponse = ""
+        chatError = null
+        isMLProcessing = false
+    }
+
+    private fun sendMessage(input: String) {
         val current = token ?: return
-        if (isMLProcessing || isLoggingOut || mlUserInput.isBlank()) return
-        val message = mlUserInput
+        val message = input.trim()
+        if (isMLProcessing || isLoggingOut || message.isBlank()) return
+        if (input == mlUserInput) mlUserInput = ""
+        mlQuestion = message
+        mlResponse = ""
         isMLProcessing = true
         chatError = null
-        viewModelScope.launch {
+        val generation = ++chatGeneration
+        val requestedConversation = conversationId
+        chatRequest = viewModelScope.launch {
             try {
-                val response = ApiClient.assistant.sendMessage("Bearer $current", MLRequest(message, conversationId))
-                if (token != current) return@launch
+                val response = ApiClient.assistant.sendMessage("Bearer $current", MLRequest(message, requestedConversation))
+                if (token != current || chatGeneration != generation) {
+                    response.errorBody()?.close()
+                    return@launch
+                }
                 val answer = response.body()
+                response.errorBody()?.close()
                 when {
                     response.code() == 401 -> clearSession(R.string.auth_expired)
-                    response.code() == 404 && conversationId != null -> {
+                    response.code() == 404 && requestedConversation != null -> {
                         conversationId = null
                         chatError = R.string.chat_expired
                     }
@@ -162,9 +196,12 @@ class AuthViewModel : ViewModel() {
                     }
                 }
             } catch (_: IOException) {
-                if (token == current) chatError = R.string.chat_error
+                if (token == current && chatGeneration == generation) chatError = R.string.chat_error
             } finally {
-                isMLProcessing = false
+                if (token == current && chatGeneration == generation) {
+                    isMLProcessing = false
+                    chatRequest = null
+                }
             }
         }
     }
@@ -173,10 +210,7 @@ class AuthViewModel : ViewModel() {
         token = null
         schedule.reset()
         calendar.reset()
-        conversationId = null
-        mlUserInput = ""
-        mlResponse = ""
-        chatError = null
+        newConversation()
         uiState = UiState.SignIn(error)
     }
 
