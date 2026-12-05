@@ -76,7 +76,7 @@ internal fun DemoShell(
                 }
             } else {
                 when (tab) {
-                    DemoTab.HOME -> HomeScreen(profile, openSchedule, { tab = DemoTab.CHAT })
+                    DemoTab.HOME -> HomeScreen(profile, openSchedule, { tab = DemoTab.CHAT }, { academicOpen = true })
                     DemoTab.SERVICES -> ServicesScreen(
                         openSchedule, { tab = DemoTab.PROFILE }, { tab = DemoTab.CHAT }, { academicOpen = true }
                     )

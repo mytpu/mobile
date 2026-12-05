@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.example.mytpu.ui.theme.DemoSpacing
 
 @Composable
-internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistant: () -> Unit) {
+internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistant: () -> Unit, onAcademic: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
         verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
@@ -46,6 +46,9 @@ internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistan
                 Text(stringResource(R.string.schedule_title), style = MaterialTheme.typography.headlineMedium)
                 Text(stringResource(R.string.demo_schedule_hint))
             }
+        }
+        if (BuildConfig.DEBUG) {
+            DemoAction(R.drawable.ic_demo_calendar, R.string.academic_title, R.string.calendar_demo, onAcademic)
         }
         DemoAction(R.drawable.ic_demo_chat, R.string.chat_title, R.string.demo_assistant_hint, onAssistant)
     }
