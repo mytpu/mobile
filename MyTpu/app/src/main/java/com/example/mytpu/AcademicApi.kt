@@ -45,9 +45,9 @@ internal sealed interface AcademicState {
     data object Loading : AcademicState
     data object SignInRequired : AcademicState
     data class Failure(val message: Int, val retry: Boolean) : AcademicState
-    data class Schedule(val rows: List<AcademicLesson>) : AcademicState
-    data class Attendance(val rows: List<AttendanceRecord>) : AcademicState
-    data class Grades(val rows: List<AcademicGrade>) : AcademicState
+    data class Schedule(val rows: List<AcademicLesson>, val demo: Boolean = true) : AcademicState
+    data class Attendance(val rows: List<AttendanceRecord>, val demo: Boolean = true) : AcademicState
+    data class Grades(val rows: List<AcademicGrade>, val demo: Boolean = true) : AcademicState
 }
 
 internal class AcademicReader(private val api: AcademicApi) {
@@ -62,17 +62,17 @@ internal class AcademicReader(private val api: AcademicApi) {
                     valid = { !it.subject.isNullOrBlank() && AcademicWeekday.from(it.dayOfWeek) != null &&
                         it.start?.matches(clockTime) == true && it.end?.matches(clockTime) == true &&
                         it.room != null && requireNotNull(it.start) < requireNotNull(it.end) },
-                    ready = { AcademicState.Schedule(it) }
+                    ready = { rows, demo -> AcademicState.Schedule(rows, demo) }
                 )
                 AcademicResource.ATTENDANCE -> api.attendance(session).decode(
                     valid = { !it.subject.isNullOrBlank() && validDate(it.date) &&
                         (it.status == "present" || it.status == "absent") },
-                    ready = { AcademicState.Attendance(it) }
+                    ready = { rows, demo -> AcademicState.Attendance(rows, demo) }
                 )
                 AcademicResource.GRADES -> api.grades(session).decode(
                     valid = { !it.subject.isNullOrBlank() && it.score != null && it.maxScore != null &&
                         it.maxScore > 0 && it.score in 0..it.maxScore },
-                    ready = { AcademicState.Grades(it) }
+                    ready = { rows, demo -> AcademicState.Grades(rows, demo) }
                 )
             }
         } catch (_: IOException) {
@@ -84,7 +84,7 @@ internal class AcademicReader(private val api: AcademicApi) {
 
     private fun <T : Any> Response<AcademicEnvelope<T>>.decode(
         valid: (T) -> Boolean,
-        ready: (List<T>) -> AcademicState
+        ready: (List<T>, Boolean) -> AcademicState
     ): AcademicState {
         if (!isSuccessful) {
             errorBody()?.close()
@@ -97,10 +97,11 @@ internal class AcademicReader(private val api: AcademicApi) {
                 else -> unavailable()
             }
         }
-        val envelope = body()?.takeIf { it.source == "mock" } ?: return unavailable()
+        val envelope = body()?.takeIf { it.source == "mock" || it.source == "tpu" } ?: return unavailable()
         val rows = envelope.items ?: return unavailable()
         val validRows = rows.filterNotNull()
-        return if (validRows.size == rows.size && validRows.all(valid)) ready(validRows) else unavailable()
+        return if (validRows.size == rows.size && validRows.all(valid)) ready(validRows, envelope.source == "mock")
+        else unavailable()
     }
 
     private fun unavailable() = AcademicState.Failure(R.string.academic_error, retry = true)
