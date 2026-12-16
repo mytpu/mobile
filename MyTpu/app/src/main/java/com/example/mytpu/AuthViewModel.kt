@@ -235,9 +235,12 @@ class AuthViewModel : ViewModel() {
                     return@launch
                 }
                 if (!response.isSuccessful) {
-                    response.errorBody()?.close()
+                    val errorBody = response.errorBody()?.string()
                     when {
-                        response.code() == 401 -> clearSession(R.string.auth_expired)
+                        response.code() == 401 -> {
+                            if (isSessionRequiredError(errorBody)) clearSession(R.string.auth_expired)
+                            else chatError = R.string.chat_error
+                        }
                         response.code() == 404 && requestedConversation != null -> {
                             conversationId = null
                             chatError = R.string.chat_expired

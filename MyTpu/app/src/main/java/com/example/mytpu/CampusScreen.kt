@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,12 +38,23 @@ private val CAMPUS_FILTERS = listOf(
 )
 
 @Composable
-internal fun CampusScreen(openUrl: (String) -> Boolean) {
+internal fun CampusScreen(
+    openUrl: (String) -> Boolean,
+    focusId: String? = null,
+    onFocusConsumed: () -> Unit = {}
+) {
     var filter by remember { mutableStateOf("all") }
     var selected by remember { mutableStateOf<CampusBuilding3D?>(null) }
     var mapView by remember { mutableStateOf<CampusGLView?>(null) }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val filtered = CAMPUS_BUILDINGS_3D.filter { filter == "all" || it.kind == filter }
+
+    LaunchedEffect(focusId) {
+        if (!focusId.isNullOrBlank()) {
+            CAMPUS_BUILDINGS_3D.firstOrNull { it.id == focusId }?.let { selected = it }
+            onFocusConsumed()
+        }
+    }
 
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),

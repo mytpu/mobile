@@ -23,7 +23,8 @@ internal enum class AcademicWeekday(val label: Int) {
 }
 
 internal data class AcademicLesson(
-    val dayOfWeek: String?, val start: String?, val end: String?, val subject: String?, val room: String?
+    val dayOfWeek: String?, val start: String?, val end: String?, val subject: String?, val room: String?,
+    val teacher: String? = null, val building: String? = null, val kind: String? = null
 )
 
 internal data class AttendanceRecord(val date: String?, val subject: String?, val status: String?)

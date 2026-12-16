@@ -269,7 +269,7 @@ private class CampusGLRenderer(
             var yaw = atan2(ox, oz)
             var elevation = asin((oy / radius).coerceIn(-1f, 1f))
             yaw -= dx * 0.0055f
-            elevation = (elevation + dy * 0.005f).coerceIn(0.18f, 1.32f)
+            elevation = (elevation - dy * 0.005f).coerceIn(0.18f, 1.32f)
             camX = targetX + radius * cos(elevation) * sin(yaw)
             camY = targetY + radius * sin(elevation)
             camZ = targetZ + radius * cos(elevation) * cos(yaw)

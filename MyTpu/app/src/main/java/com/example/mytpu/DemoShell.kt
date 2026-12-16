@@ -72,6 +72,7 @@ internal fun DemoShell(
     var readIds by remember { mutableStateOf(setOf<String>()) }
     var onlyUnread by remember { mutableStateOf(false) }
     var academicOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
+    var campusFocusId by remember { mutableStateOf<String?>(null) }
     var scheduleQuery by remember(profile.id) { mutableStateOf("") }
     val closeSchedule = {
         viewModel.closeSchedule()
@@ -96,29 +97,20 @@ internal fun DemoShell(
             } else if (BuildConfig.DEBUG && academicOpen) {
                 AcademicScreen(viewModel) { academicOpen = false }
             } else if (tab == DemoTab.SCHEDULE) {
-                LaunchedEffect(Unit) { viewModel.discoverCalendar() }
-                val calendar = viewModel.calendarState
-                if (calendar != null) {
-                    CalendarScreen(calendar, viewModel::selectCalendar, viewModel::closeCalendar)
-                } else {
-                    ScheduleScreen(
-                        state = viewModel.scheduleState,
-                        availability = viewModel.calendarAvailability,
-                        query = scheduleQuery,
-                        onQuery = { scheduleQuery = it },
-                        onDiscover = viewModel::discoverCalendar,
-                        onDemo = { viewModel.selectCalendar("day", null) },
-                        onSearch = viewModel::searchSchedule,
-                        onBack = closeSchedule,
-                        openCalendar = { openBrowser(Uri.parse(it)) }
-                    )
+                ScheduleScreen(viewModel::readAcademic) { id ->
+                    campusFocusId = id
+                    tab = DemoTab.CAMPUS
                 }
             } else {
                 when (tab) {
                     DemoTab.HOME -> HomeScreen(
                         profile, { tab = DemoTab.SCHEDULE }, { tab = DemoTab.CHAT }, viewModel::readAcademic
                     )
-                    DemoTab.CAMPUS -> CampusScreen { openBrowser(Uri.parse(it)) }
+                    DemoTab.CAMPUS -> CampusScreen(
+                        openUrl = { openBrowser(Uri.parse(it)) },
+                        focusId = campusFocusId,
+                        onFocusConsumed = { campusFocusId = null }
+                    )
                     DemoTab.SERVICES -> ServicesScreen(
                         onSchedule = { tab = DemoTab.SCHEDULE },
                         onProfile = { profileOpen = true },
@@ -358,4 +350,3 @@ private fun ShellTopBar(
         }
     }
 }
-
