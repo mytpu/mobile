@@ -3,6 +3,7 @@ package com.example.mytpu
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -216,9 +217,10 @@ private fun CampusMap3D(
 
     Box(
         Modifier.fillMaxWidth()
-            .height(300.dp)
+            .height(340.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(mapBg)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
             .onSizeChanged { canvasSize = it }
             .pointerInput(yaw, pitch, zoom, canvasSize, buildings) {
                 detectTapGestures { tap ->
