@@ -1,12 +1,15 @@
 package com.example.mytpu
 
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -111,8 +114,24 @@ internal fun AssistantScreen(viewModel: AuthViewModel, openBrowser: (Uri) -> Boo
                 Text(stringResource(R.string.chat_sources), style = MaterialTheme.typography.titleSmall)
                 viewModel.mlSources.forEach { source ->
                     source.safeUrl()?.let { link ->
-                        TextButton(onClick = { openBrowser(Uri.parse(link)) }) {
-                            Text(source.title.orEmpty())
+                        Surface(
+                            onClick = { openBrowser(Uri.parse(link)) },
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(painterResource(R.drawable.ic_demo_docs), null,
+                                    Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                Text(source.title.orEmpty(), Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleSmall)
+                                Text("→", color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }

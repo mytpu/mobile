@@ -32,6 +32,13 @@ private val CAMPUS_FILTERS = listOf(
 @Composable
 internal fun CampusScreen(openUrl: (String) -> Boolean) {
     var filter by remember { mutableStateOf("all") }
+    var mapOpen by remember { mutableStateOf(false) }
+    if (mapOpen) {
+        WebPanelScreen("3D-карта кампуса", BuildConfig.WEB_ORIGIN.trimEnd('/') + "/map") {
+            mapOpen = false
+        }
+        return
+    }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
         verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
@@ -51,9 +58,9 @@ internal fun CampusScreen(openUrl: (String) -> Boolean) {
         OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Column(Modifier.padding(DemoSpacing.page), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("3D-карта кампуса", style = MaterialTheme.typography.titleMedium)
-                Text("Интерактивная 3D-карта пока доступна на сайте — остальные корпуса и адреса уже здесь.",
+                Text("Интерактивная 3D-карта открывается внутри приложения; ниже — каталог корпусов и адреса.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { openUrl("https://mytpu.red.tpu.ru/map") }) { Text("Открыть 3D-карту на сайте") }
+                TextButton(onClick = { mapOpen = true }) { Text("Открыть 3D-карту") }
             }
         }
         SiteDemoData.buildings
