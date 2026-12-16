@@ -15,13 +15,16 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -37,12 +40,17 @@ internal fun ProfileScreen(
     onTheme: (DemoTheme) -> Unit,
     loggingOut: Boolean,
     logoutError: Boolean,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onBack: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
         verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
     ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("Назад") }
+            Text(stringResource(R.string.profile_title), style = MaterialTheme.typography.headlineLarge)
+        }
         OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Row(
                 Modifier.fillMaxWidth().padding(DemoSpacing.page),
@@ -73,6 +81,47 @@ internal fun ProfileScreen(
                 Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(DemoSpacing.small)) {
                     DemoTheme.entries.forEach { option ->
                         ThemeTile(option, theme == option, Modifier.weight(1f)) { onTheme(option) }
+                    }
+                }
+            }
+        }
+        Text("Приложения с доступом", style = MaterialTheme.typography.titleMedium)
+        SiteDemoData.accessApps.forEach { app ->
+            OutlinedCard(Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(DemoSpacing.page),
+                    horizontalArrangement = Arrangement.spacedBy(DemoSpacing.gap),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_demo_docs), contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(app.title, style = MaterialTheme.typography.titleSmall)
+                        Text(app.scope, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = when (app.status) {
+                            "подключено" -> MaterialTheme.colorScheme.primaryContainer
+                            "по запросу" -> MaterialTheme.colorScheme.surfaceVariant
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                    ) {
+                        Text(app.status, Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (app.status == "подключено") MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

@@ -45,6 +45,7 @@
     <string name="calendar_discover_error">Не удалось проверить доступность демо-расписания.</string>
     <string name="demo_home">Главная</string>
     <string name="demo_services">Сервисы</string>
+    <string name="campus_title">Кампус</string>
     <string name="demo_greeting">Привет, %1$s</string>
     <string name="demo_schedule_hint">Группы, преподаватели и аудитории</string>
     <string name="demo_personal_account">Личный кабинет</string>
