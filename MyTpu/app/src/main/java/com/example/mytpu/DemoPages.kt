@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -25,6 +26,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.mytpu.ui.theme.DemoSpacing
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 @Composable
 internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistant: () -> Unit, onAcademic: () -> Unit) {
@@ -32,7 +36,21 @@ internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistan
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
         verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
     ) {
-        Text(stringResource(R.string.demo_greeting, profile.name), style = MaterialTheme.typography.headlineLarge)
+        val now = remember { Calendar.getInstance() }
+        val locale = Locale.forLanguageTag("ru")
+        val date = remember {
+            SimpleDateFormat("EEEE, d MMMM", locale).format(now.time)
+                .replaceFirstChar { it.titlecase(locale) }
+        }
+        val greeting = when (now.get(Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> R.string.greeting_morning
+            in 12..17 -> R.string.greeting_day
+            in 18..22 -> R.string.greeting_evening
+            else -> R.string.greeting_night
+        }
+        Text(date, style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(greeting, profile.name), style = MaterialTheme.typography.headlineLarge)
         val colors = MaterialTheme.colorScheme
         val light = colors.background.luminance() > 0.5f
         Surface(

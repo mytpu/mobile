@@ -28,6 +28,7 @@ import com.example.mytpu.ui.theme.DemoTheme
 
 private enum class DemoTab(val label: Int, val icon: Int) {
     HOME(R.string.demo_home, R.drawable.ic_demo_home),
+    SCHEDULE(R.string.schedule_title, R.drawable.ic_demo_calendar),
     SERVICES(R.string.demo_services, R.drawable.ic_demo_services),
     CHAT(R.string.chat_title, R.drawable.ic_demo_chat),
     PROFILE(R.string.profile_title, R.drawable.ic_demo_user)
@@ -42,21 +43,19 @@ internal fun DemoShell(
     openBrowser: (Uri) -> Boolean
 ) {
     var tab by rememberSaveable(profile.id) { mutableStateOf(DemoTab.HOME) }
-    var scheduleOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
     var academicOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
     var scheduleQuery by remember(profile.id) { mutableStateOf("") }
-    val openSchedule = { scheduleOpen = true }
     val closeSchedule = {
         viewModel.closeSchedule()
         scheduleQuery = ""
-        scheduleOpen = false
+        tab = DemoTab.HOME
     }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             if (BuildConfig.DEBUG && academicOpen) {
                 AcademicScreen(viewModel) { academicOpen = false }
-            } else if (scheduleOpen) {
+            } else if (tab == DemoTab.SCHEDULE) {
                 LaunchedEffect(Unit) { viewModel.discoverCalendar() }
                 val calendar = viewModel.calendarState
                 if (calendar != null) {
@@ -76,14 +75,15 @@ internal fun DemoShell(
                 }
             } else {
                 when (tab) {
-                    DemoTab.HOME -> HomeScreen(profile, openSchedule, { tab = DemoTab.CHAT }, { academicOpen = true })
+                    DemoTab.HOME -> HomeScreen(profile, { tab = DemoTab.SCHEDULE }, { tab = DemoTab.CHAT }, { academicOpen = true })
                     DemoTab.SERVICES -> ServicesScreen(
-                        openSchedule, { tab = DemoTab.PROFILE }, { tab = DemoTab.CHAT }, { academicOpen = true }
+                        { tab = DemoTab.SCHEDULE }, { tab = DemoTab.PROFILE }, { tab = DemoTab.CHAT }, { academicOpen = true }
                     )
                     DemoTab.CHAT -> AssistantScreen(viewModel, openBrowser)
                     DemoTab.PROFILE -> ProfileScreen(profile, theme, onTheme, viewModel.isLoggingOut, viewModel.logoutError) {
                         viewModel.logout { openBrowser(it) }
                     }
+                    DemoTab.SCHEDULE -> Unit
                 }
             }
         }
@@ -94,7 +94,11 @@ internal fun DemoShell(
                     NavigationBarItem(
                         selected = item == tab,
                         onClick = {
-                            if (scheduleOpen) closeSchedule()
+                            if (tab == DemoTab.SCHEDULE && item != DemoTab.SCHEDULE) {
+                                viewModel.closeCalendar()
+                                viewModel.closeSchedule()
+                                scheduleQuery = ""
+                            }
                             academicOpen = false
                             tab = item
                         },

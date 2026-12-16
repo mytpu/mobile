@@ -1,7 +1,6 @@
 package com.example.mytpu
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,17 +18,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.mytpu.ui.theme.DarkPalette
 import com.example.mytpu.ui.theme.DemoSpacing
 import com.example.mytpu.ui.theme.DemoTheme
 import com.example.mytpu.ui.theme.GraphitePalette
@@ -44,7 +39,6 @@ internal fun ProfileScreen(
     logoutError: Boolean,
     onLogout: () -> Unit
 ) {
-    val systemDark = isSystemInDarkTheme()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
         verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
@@ -77,20 +71,9 @@ internal fun ProfileScreen(
             Column(Modifier.padding(DemoSpacing.page), verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)) {
                 Text(stringResource(R.string.theme_heading), style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(DemoSpacing.small)) {
-                    listOf(DemoTheme.LIGHT, DemoTheme.DARK, DemoTheme.GRAPHITE).forEach { option ->
+                    DemoTheme.entries.forEach { option ->
                         ThemeTile(option, theme == option, Modifier.weight(1f)) { onTheme(option) }
                     }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    val systemLabel = stringResource(R.string.theme_system)
-                    Text(systemLabel, Modifier.weight(1f))
-                    Switch(
-                        checked = theme == DemoTheme.SYSTEM,
-                        onCheckedChange = {
-                            onTheme(if (it) DemoTheme.SYSTEM else if (systemDark) DemoTheme.DARK else DemoTheme.LIGHT)
-                        },
-                        modifier = Modifier.semantics { contentDescription = systemLabel }
-                    )
                 }
             }
         }
@@ -104,8 +87,7 @@ internal fun ProfileScreen(
 @Composable
 private fun ThemeTile(theme: DemoTheme, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val preview = when (theme) {
-        DemoTheme.LIGHT, DemoTheme.SYSTEM -> LightPalette
-        DemoTheme.DARK -> DarkPalette
+        DemoTheme.LIGHT -> LightPalette
         DemoTheme.GRAPHITE -> GraphitePalette
     }
     Surface(
@@ -129,6 +111,11 @@ private fun ThemeTile(theme: DemoTheme, selected: Boolean, modifier: Modifier, o
                 }
             }
             Text(stringResource(theme.label), style = MaterialTheme.typography.labelMedium)
+            Text(
+                stringResource(if (theme == DemoTheme.LIGHT) R.string.theme_light_hint else R.string.theme_graphite_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

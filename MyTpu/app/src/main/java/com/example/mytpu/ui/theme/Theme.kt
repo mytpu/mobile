@@ -1,6 +1,5 @@
 package com.example.mytpu.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -9,11 +8,13 @@ import androidx.compose.ui.unit.dp
 import com.example.mytpu.R
 
 internal enum class DemoTheme(val label: Int) {
-    LIGHT(R.string.theme_light), DARK(R.string.theme_dark),
-    GRAPHITE(R.string.theme_graphite), SYSTEM(R.string.theme_system);
+    LIGHT(R.string.theme_light), GRAPHITE(R.string.theme_graphite);
 
     companion object {
-        fun fromPreference(value: String?) = entries.firstOrNull { it.name == value } ?: SYSTEM
+        fun fromPreference(value: String?): DemoTheme = when (value) {
+            GRAPHITE.name, "DARK" -> GRAPHITE
+            else -> LIGHT
+        }
     }
 }
 
@@ -25,16 +26,14 @@ internal object DemoSpacing {
     val tile = 16.dp
 }
 
-internal fun DemoTheme.isDark(systemDark: Boolean) =
-    this == DemoTheme.DARK || this == DemoTheme.GRAPHITE || this == DemoTheme.SYSTEM && systemDark
+internal fun DemoTheme.isDark(@Suppress("UNUSED_PARAMETER") systemDark: Boolean): Boolean =
+    this == DemoTheme.GRAPHITE
 
 @Composable
 internal fun MyTpuTheme(theme: DemoTheme, content: @Composable () -> Unit) {
     val colors = when (theme) {
         DemoTheme.LIGHT -> LightPalette
-        DemoTheme.DARK -> DarkPalette
         DemoTheme.GRAPHITE -> GraphitePalette
-        DemoTheme.SYSTEM -> if (isSystemInDarkTheme()) DarkPalette else LightPalette
     }
     MaterialTheme(
         colorScheme = colors,
