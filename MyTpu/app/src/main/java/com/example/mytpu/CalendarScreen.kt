@@ -158,7 +158,7 @@ private fun CalendarDayPicker(monday: String, selected: String?, onSelect: (Stri
 @Composable
 private fun DayCard(day: CalendarDay) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(DemoSpacing.page), verticalArrangement = Arrangement.spacedBy(DemoSpacing.small)) {
             Text(CalendarDates.label(day.date), style = MaterialTheme.typography.titleMedium)
             if (day.lessons.isEmpty()) Text(stringResource(R.string.calendar_empty))
             day.lessons.forEach { lesson ->

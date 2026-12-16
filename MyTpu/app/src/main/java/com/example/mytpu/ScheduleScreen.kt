@@ -93,7 +93,7 @@ internal fun ScheduleScreen(
                 if (total > items.size) Text(stringResource(R.string.schedule_summary, items.size, total))
                 items.forEach { result ->
                     Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(DemoSpacing.page)) {
                             Text(result.name, style = MaterialTheme.typography.titleMedium)
                             Text(result.kind)
                             result.hint?.takeIf { it.isNotBlank() }?.let { Text(it) }

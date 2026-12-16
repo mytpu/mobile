@@ -150,14 +150,14 @@ internal fun AssistantScreen(viewModel: AuthViewModel, openBrowser: (Uri) -> Boo
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Surface(color = MaterialTheme.colorScheme.surface) {
             Row(
-                Modifier.fillMaxWidth().padding(DemoSpacing.small),
+                Modifier.fillMaxWidth().padding(horizontal = DemoSpacing.page, vertical = DemoSpacing.small),
                 horizontalArrangement = Arrangement.spacedBy(DemoSpacing.small),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
                     value = viewModel.mlUserInput, onValueChange = viewModel::updateMLInput,
                     modifier = Modifier.weight(1f), enabled = enabled,
-                    label = { Text(stringResource(R.string.chat_composer_hint)) },
+                    placeholder = { Text(stringResource(R.string.chat_composer_hint)) },
                     shape = MaterialTheme.shapes.medium, maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { send() })
