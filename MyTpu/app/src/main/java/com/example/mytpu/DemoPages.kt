@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,12 +57,47 @@ internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistan
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("board", Context.MODE_PRIVATE) }
     var hidden by remember { mutableStateOf(prefs.getStringSet("hidden", emptySet()) ?: emptySet()) }
+    var order by remember {
+        mutableStateOf(
+            prefs.getString("order", null)?.split(",")?.filter { it in BOARD_WIDGETS.map { w -> w.id } }
+                ?.takeIf { it.isNotEmpty() } ?: BOARD_WIDGETS.map { it.id }
+        )
+    }
+    var sizes by remember {
+        mutableStateOf(
+            (prefs.getString("sizes", null)?.split(";")?.mapNotNull { entry ->
+                val parts = entry.split("=")
+                if (parts.size == 2) parts[0] to parts[1] else null
+            }?.toMap()) ?: emptyMap<String, String>()
+        )
+    }
     var configure by remember { mutableStateOf(false) }
+
+    fun defaultSize(id: String) = if (id == "today") "L" else "M"
 
     fun setHidden(id: String, hide: Boolean) {
         hidden = if (hide) hidden + id else hidden - id
         prefs.edit().putStringSet("hidden", hidden).apply()
     }
+
+    fun move(id: String, direction: Int) {
+        val index = order.indexOf(id)
+        val target = index + direction
+        if (index < 0 || target !in order.indices) return
+        order = order.toMutableList().also {
+            val saved = it[index]
+            it[index] = it[target]
+            it[target] = saved
+        }
+        prefs.edit().putString("order", order.joinToString(",")).apply()
+    }
+
+    fun setSize(id: String, size: String) {
+        sizes = sizes + (id to size)
+        prefs.edit().putString("sizes", sizes.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
+    }
+
+    val orderedWidgets = order.mapNotNull { id -> BOARD_WIDGETS.firstOrNull { it.id == id } }
 
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
@@ -95,7 +131,7 @@ internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistan
             }
         }
 
-        val visible = BOARD_WIDGETS.filter { it.id !in hidden }
+        val visible = orderedWidgets.filter { it.id !in hidden }
         if (visible.isEmpty()) {
             OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.padding(DemoSpacing.page), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -107,12 +143,13 @@ internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistan
             }
         } else {
             visible.forEach { widget ->
+                val size = sizes[widget.id] ?: defaultSize(widget.id)
                 when (widget.id) {
-                    "today" -> TodayWidget(widget)
-                    "deadlines" -> DeadlinesWidget(widget)
-                    "inbox" -> InboxWidget(widget)
-                    "marks" -> MarksWidget(widget)
-                    "requests" -> RequestsWidget(widget)
+                    "today" -> TodayWidget(widget, size)
+                    "deadlines" -> DeadlinesWidget(widget, size)
+                    "inbox" -> InboxWidget(widget, size)
+                    "marks" -> MarksWidget(widget, size)
+                    "requests" -> RequestsWidget(widget, size)
                 }
             }
         }
@@ -136,20 +173,38 @@ internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistan
             onDismissRequest = { configure = false },
             title = { Text("Настроить доску") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BOARD_WIDGETS.forEach { widget ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { setHidden(widget.id, widget.id !in hidden) },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = widget.id !in hidden,
-                                onCheckedChange = { checked -> setHidden(widget.id, !checked) }
-                            )
-                            Column {
-                                Text(widget.title, style = MaterialTheme.typography.titleSmall)
-                                Text(widget.service, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    orderedWidgets.forEachIndexed { index, widget ->
+                        Column {
+                            Row(
+                                Modifier.fillMaxWidth().clickable { setHidden(widget.id, widget.id !in hidden) },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = widget.id !in hidden,
+                                    onCheckedChange = { checked -> setHidden(widget.id, !checked) }
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(widget.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(widget.service, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { move(widget.id, -1) }, enabled = index > 0) { Text("↑") }
+                                TextButton(onClick = { move(widget.id, 1) },
+                                    enabled = index < orderedWidgets.size - 1) { Text("↓") }
+                            }
+                            Row(Modifier.padding(start = 48.dp)) {
+                                val current = sizes[widget.id] ?: defaultSize(widget.id)
+                                listOf("S", "M", "L").forEach { size ->
+                                    FilterChip(
+                                        selected = current == size,
+                                        onClick = { setSize(widget.id, size) },
+                                        label = { Text(size) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -159,7 +214,11 @@ internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistan
             dismissButton = {
                 TextButton(onClick = {
                     hidden = emptySet()
-                    prefs.edit().putStringSet("hidden", emptySet()).apply()
+                    order = BOARD_WIDGETS.map { it.id }
+                    sizes = emptyMap<String, String>()
+                    prefs.edit().putStringSet("hidden", emptySet())
+                        .putString("order", order.joinToString(","))
+                        .putString("sizes", "").apply()
                 }) { Text("Сбросить") }
             }
         )
@@ -194,14 +253,14 @@ private fun WidgetCard(widget: BoardWidget, content: @Composable ColumnScope.() 
 }
 
 @Composable
-private fun TodayWidget(widget: BoardWidget) {
+private fun TodayWidget(widget: BoardWidget, size: String) {
     val pairs = remember { SiteDemoData.todayPairs() }
     WidgetCard(widget) {
         if (pairs.isEmpty()) {
             Text("Пар нет", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            pairs.take(4).forEach { pair ->
+            pairs.take(when (size) { "S" -> 2; "M" -> 4; else -> pairs.size }).forEach { pair ->
                 Column {
                     Row {
                         Text("${pair.start} – ${pair.end}", style = MaterialTheme.typography.labelMedium,
@@ -222,9 +281,10 @@ private fun TodayWidget(widget: BoardWidget) {
 }
 
 @Composable
-private fun DeadlinesWidget(widget: BoardWidget) {
+private fun DeadlinesWidget(widget: BoardWidget, size: String) {
     WidgetCard(widget) {
-        SiteDemoData.deadlines.take(3).forEachIndexed { index, item ->
+        SiteDemoData.deadlines.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.deadlines.size })
+            .forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column {
                 Text(item.title, style = MaterialTheme.typography.titleSmall)
@@ -236,9 +296,10 @@ private fun DeadlinesWidget(widget: BoardWidget) {
 }
 
 @Composable
-private fun InboxWidget(widget: BoardWidget) {
+private fun InboxWidget(widget: BoardWidget, size: String) {
     WidgetCard(widget) {
-        SiteDemoData.inbox.take(3).forEachIndexed { index, item ->
+        SiteDemoData.inbox.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.inbox.size })
+            .forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(DemoSpacing.small),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -277,7 +338,7 @@ private fun InboxWidget(widget: BoardWidget) {
 }
 
 @Composable
-private fun MarksWidget(widget: BoardWidget) {
+private fun MarksWidget(widget: BoardWidget, size: String) {
     WidgetCard(widget) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("4,6", style = MaterialTheme.typography.headlineMedium)
@@ -285,7 +346,7 @@ private fun MarksWidget(widget: BoardWidget) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 3.dp))
         }
-        SiteDemoData.marks.take(3).forEach { mark ->
+        SiteDemoData.marks.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.marks.size }).forEach { mark ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(mark.subject, style = MaterialTheme.typography.titleSmall)
@@ -300,9 +361,10 @@ private fun MarksWidget(widget: BoardWidget) {
 }
 
 @Composable
-private fun RequestsWidget(widget: BoardWidget) {
+private fun RequestsWidget(widget: BoardWidget, size: String) {
     WidgetCard(widget) {
-        SiteDemoData.requests.take(3).forEachIndexed { index, item ->
+        SiteDemoData.requests.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.requests.size })
+            .forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column {
                 Text("№ ${item.number} · ${item.title}", style = MaterialTheme.typography.titleSmall)
