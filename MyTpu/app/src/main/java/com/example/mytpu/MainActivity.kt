@@ -47,10 +47,27 @@ class MainActivity : ComponentActivity() {
             MyTpuTheme(theme) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                        var loginUrl by remember { mutableStateOf<String?>(null) }
                         when (val state = viewModel.uiState) {
                             UiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                            is UiState.SignIn -> LoginScreen(state.error) {
-                                if (!openBrowser(viewModel.loginUrl())) viewModel.browserUnavailable()
+                            is UiState.SignIn -> {
+                                val url = loginUrl
+                                if (url == null) {
+                                    LoginScreen(state.error) { loginUrl = viewModel.loginUrl().toString() }
+                                } else {
+                                    LoginWebView(
+                                        url = url,
+                                        onReturn = { result ->
+                                            loginUrl = null
+                                            viewModel.finishLogin(result)
+                                        },
+                                        onClose = { loginUrl = null },
+                                        onError = {
+                                            loginUrl = null
+                                            viewModel.browserUnavailable()
+                                        }
+                                    )
+                                }
                             }
                             is UiState.SignedIn -> DemoShell(state.profile, viewModel, theme, {
                                 theme = it
