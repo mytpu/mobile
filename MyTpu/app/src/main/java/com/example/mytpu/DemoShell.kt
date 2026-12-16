@@ -64,9 +64,11 @@ internal fun DemoShell(
         tab = DemoTab.HOME
     }
 
-    Column(Modifier.fillMaxSize()) {
-        ShellTopBar(profile, theme, onTheme) { profileOpen = !profileOpen }
-        Box(Modifier.weight(1f)) {
+    Box(Modifier.fillMaxSize()) {
+        PaperBackdrop(Modifier.matchParentSize())
+        Column(Modifier.fillMaxSize()) {
+            ShellTopBar(profile, theme, onTheme) { profileOpen = !profileOpen }
+            Box(Modifier.weight(1f)) {
             if (profileOpen) {
                 ProfileScreen(
                     profile, theme, onTheme, viewModel.isLoggingOut, viewModel.logoutError,
@@ -114,31 +116,32 @@ internal fun DemoShell(
                     DemoTab.SCHEDULE -> Unit
                 }
             }
-        }
-        if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, windowInsets = WindowInsets(0, 0, 0, 0)) {
-                DemoTab.entries.forEach { item ->
-                    NavigationBarItem(
-                        selected = item == tab && !profileOpen,
-                        onClick = {
-                            if (tab == DemoTab.SCHEDULE && item != DemoTab.SCHEDULE) {
-                                viewModel.closeCalendar()
-                                viewModel.closeSchedule()
-                                scheduleQuery = ""
-                            }
-                            academicOpen = false
-                            profileOpen = false
-                            tab = item
-                        },
-                        icon = { Icon(painterResource(item.icon), contentDescription = null) },
-                        label = { Text(stringResource(item.label), style = MaterialTheme.typography.labelSmall) },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary
+            }
+            if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, windowInsets = WindowInsets(0, 0, 0, 0)) {
+                    DemoTab.entries.forEach { item ->
+                        NavigationBarItem(
+                            selected = item == tab && !profileOpen,
+                            onClick = {
+                                if (tab == DemoTab.SCHEDULE && item != DemoTab.SCHEDULE) {
+                                    viewModel.closeCalendar()
+                                    viewModel.closeSchedule()
+                                    scheduleQuery = ""
+                                }
+                                academicOpen = false
+                                profileOpen = false
+                                tab = item
+                            },
+                            icon = { Icon(painterResource(item.icon), contentDescription = null) },
+                            label = { Text(stringResource(item.label), style = MaterialTheme.typography.labelSmall) },
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary
+                            )
                         )
-                    )
+                    }
                 }
             }
         }

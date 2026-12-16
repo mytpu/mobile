@@ -64,6 +64,28 @@ internal fun AssistantScreen(viewModel: AuthViewModel, openBrowser: (Uri) -> Boo
             Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(DemoSpacing.page),
             verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
         ) {
+            if (viewModel.mlQuestion.isEmpty() && viewModel.mlResponse.isEmpty() && viewModel.chatError == null) {
+                Text("Чем помочь?", style = MaterialTheme.typography.headlineMedium)
+                Text("Спросите о расписании, документах или сервисах ТПУ — ответ придёт со ссылками на источники.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SiteDemoData.quickActions.forEach { action ->
+                    Surface(
+                        onClick = {
+                            viewModel.updateMLInput(action.prompt)
+                            viewModel.sendToNeuralNetwork()
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp, MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Text(action.title, Modifier.fillMaxWidth().padding(DemoSpacing.gap),
+                            style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
             if (viewModel.mlQuestion.isNotEmpty()) {
                 TextButton(onClick = viewModel::newConversation, modifier = Modifier.align(Alignment.End),
                     enabled = !viewModel.isLoggingOut) {
@@ -74,8 +96,8 @@ internal fun AssistantScreen(viewModel: AuthViewModel, openBrowser: (Uri) -> Boo
                 Surface(
                     modifier = Modifier.align(Alignment.End).widthIn(max = 300.dp),
                     shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    contentColor = MaterialTheme.colorScheme.surface
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
                     Text(viewModel.mlQuestion, Modifier.padding(DemoSpacing.page))
                 }
