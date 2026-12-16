@@ -22,11 +22,13 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +67,8 @@ internal fun DemoShell(
     var tab by rememberSaveable(profile.id) { mutableStateOf(DemoTab.HOME) }
     var profileOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
     var notificationsOpen by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     var readIds by remember { mutableStateOf(setOf<String>()) }
     var academicOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
     var scheduleQuery by remember(profile.id) { mutableStateOf("") }
@@ -78,7 +82,9 @@ internal fun DemoShell(
         PaperBackdrop(Modifier.matchParentSize())
         Column(Modifier.fillMaxSize()) {
             val unreadCount = SiteDemoData.notifications.count { it.unread && it.id !in readIds }
-            ShellTopBar(profile, theme, onTheme, unreadCount, { notificationsOpen = true }) { profileOpen = !profileOpen }
+            ShellTopBar(profile, theme, onTheme, unreadCount, { searchOpen = true }, { notificationsOpen = true }) {
+                profileOpen = !profileOpen
+            }
             Box(Modifier.weight(1f)) {
             if (profileOpen) {
                 ProfileScreen(
@@ -195,6 +201,70 @@ internal fun DemoShell(
             dismissButton = { TextButton(onClick = { notificationsOpen = false }) { Text("Закрыть") } }
         )
     }
+    if (searchOpen) {
+        AlertDialog(
+            onDismissRequest = { searchOpen = false },
+            title = { Text("Поиск") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Что найти?") },
+                        singleLine = true
+                    )
+                    val q = searchQuery.trim().lowercase()
+                    if (q.isEmpty()) {
+                        Text("Сервисы, подсказки помощника и корпуса кампуса — как быстрый поиск на сайте.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        SiteDemoData.services
+                            .filter { it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) }
+                            .forEach { service ->
+                                TextButton(onClick = {
+                                    searchOpen = false
+                                    if (service.id == "rasp") tab = DemoTab.SCHEDULE
+                                    else openBrowser(Uri.parse(service.url))
+                                }) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(service.title, style = MaterialTheme.typography.titleSmall)
+                                        Text(service.subtitle, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        SiteDemoData.quickActions
+                            .filter { it.title.lowercase().contains(q) || it.prompt.lowercase().contains(q) }
+                            .forEach { action ->
+                                TextButton(onClick = {
+                                    searchOpen = false
+                                    viewModel.updateMLInput(action.prompt)
+                                    tab = DemoTab.CHAT
+                                }) { Text(action.title) }
+                            }
+                        SiteDemoData.buildings
+                            .filter { it.title.lowercase().contains(q) || it.address.lowercase().contains(q) }
+                            .take(5)
+                            .forEach { building ->
+                                TextButton(onClick = {
+                                    searchOpen = false
+                                    tab = DemoTab.CAMPUS
+                                }) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(building.title, style = MaterialTheme.typography.titleSmall)
+                                        Text(building.address, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { searchOpen = false }) { Text("Закрыть") } }
+        )
+    }
 }
 
 @Composable
@@ -203,6 +273,7 @@ private fun ShellTopBar(
     theme: DemoTheme,
     onTheme: (DemoTheme) -> Unit,
     unreadCount: Int,
+    onSearch: () -> Unit,
     onNotifications: () -> Unit,
     onAvatar: () -> Unit
 ) {
@@ -216,10 +287,13 @@ private fun ShellTopBar(
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f))
-                TextButton(onClick = {
+                IconButton(onClick = {
                     onTheme(if (theme == DemoTheme.LIGHT) DemoTheme.GRAPHITE else DemoTheme.LIGHT)
                 }) {
-                    Text(if (theme == DemoTheme.LIGHT) "Графит" else "Светлая")
+                    Icon(painterResource(R.drawable.ic_demo_theme), contentDescription = "Сменить тему")
+                }
+                IconButton(onClick = onSearch) {
+                    Icon(painterResource(R.drawable.ic_demo_search), contentDescription = "Поиск")
                 }
                 TextButton(onClick = onNotifications) {
                     BadgedBox(badge = {
