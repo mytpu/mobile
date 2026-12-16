@@ -17,19 +17,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 /**
- * «Оригами»-фон сайта: на Android 13+ мягкий анимированный градиент считает AGSL-шейдер,
- * поверх всегда плавают те же четыре бумажных листа, что и на сайте (треугольники, ромб,
- * пятиугольник; подъём на 18 dp за 41/37/46/29 секунд в обе стороны).
+ * «Оригами»-фон сайта: AGSL-шейдер мягкого градиента (Android 13+) и поверх него те же
+ * четыре бумажных листа, что в paper.css: большой треугольник, ромб, нижний треугольник,
+ * пятиугольник. На мобильном размере сайта — 340, 220, 220×180 и 96 dp; листы плавно
+ * поднимаются и чуть поворачиваются, как в анимации paper-drift.
  */
 @Composable
 internal fun PaperBackdrop(modifier: Modifier = Modifier) {
@@ -76,103 +77,117 @@ private fun PaperFlat(base: Color, modifier: Modifier) {
 private fun PaperSheets(paper1: Color, paper2: Color, shadow: Color, dark: Boolean, modifier: Modifier) {
     val transition = rememberInfiniteTransition(label = "sheets")
     val driftA by transition.animateFloat(0f, 1f, infiniteRepeatable(
-        tween(41_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sheet-a")
+        tween(18_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sheet-a")
     val driftB by transition.animateFloat(0f, 1f, infiniteRepeatable(
-        tween(37_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sheet-b")
+        tween(15_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sheet-b")
     val driftC by transition.animateFloat(0f, 1f, infiniteRepeatable(
-        tween(46_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sheet-c")
+        tween(21_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sheet-c")
     val driftD by transition.animateFloat(0f, 1f, infiniteRepeatable(
-        tween(29_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sheet-d")
+        tween(13_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sheet-d")
     val opacity = if (dark) 0.70f else 0.62f
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val lift = 18.dp.toPx()
+        val lift = 22.dp.toPx()
 
-        fun path(vararg points: Pair<Float, Float>) = Path().apply {
-            points.forEachIndexed { index, (x, y) ->
-                if (index == 0) moveTo(x, y) else lineTo(x, y)
-            }
-            close()
-        }
-
-        fun brush(x: Float, y: Float, side: Float, alpha: Float) = Brush.linearGradient(
-            colors = listOf(paper1.copy(alpha = alpha), paper2.copy(alpha = alpha), shadow.copy(alpha = alpha * 0.6f)),
-            start = Offset(x, y),
-            end = Offset(x + side, y + side)
-        )
-
-        // A — большой треугольник за шапкой (справа сверху), rotate(7deg)
+        // A — большой треугольник за шапкой (340×340, top -110, right -90).
+        val sideA = 340.dp.toPx()
+        val leftA = w - sideA + 90.dp.toPx()
+        val topA = -110.dp.toPx()
         withTransform({
             translate(0f, -lift * driftA)
-            rotate(7f, Offset(w * 0.74f, h * 0.16f))
+            rotate(7f + driftA * 1.6f, Offset(leftA + sideA / 2f, topA + sideA / 2f))
         }) {
-            drawPath(
-                path(
-                    w * 0.55f to -h * 0.05f,
-                    w * 1.12f to h * 0.42f,
-                    w * 0.05f to h * 0.38f
-                ),
-                brush(w * 0.55f, 0f, w * 0.6f, opacity)
-            )
+            val path = Path().apply {
+                moveTo(leftA + sideA * 0.48f, topA)
+                lineTo(leftA + sideA, topA + sideA)
+                lineTo(leftA, topA + sideA)
+                close()
+            }
+            drawPaper(path, paper1, paper2, shadow, leftA, topA, sideA, opacity)
         }
 
-        // B — ромб слева, rotate(-12deg)
+        // B — ромб слева (220×220, left -120, top 38%).
+        val sideB = 220.dp.toPx()
+        val leftB = -120.dp.toPx()
+        val topB = h * 0.38f
         withTransform({
             translate(0f, -lift * driftB)
-            rotate(-12f, Offset(w * 0.02f, h * 0.56f))
+            rotate(-12f + driftB * 1.4f, Offset(leftB + sideB / 2f, topB + sideB / 2f))
         }) {
-            val s = w * 0.48f
-            val left = -w * 0.24f
-            val top = h * 0.4f
-            drawPath(
-                path(
-                    left + s * 0.5f to top,
-                    left + s to top + s * 0.5f,
-                    left + s * 0.5f to top + s,
-                    left to top + s * 0.5f
-                ),
-                brush(left, top, s, opacity * 0.75f)
-            )
+            val path = Path().apply {
+                moveTo(leftB + sideB * 0.5f, topB)
+                lineTo(leftB + sideB, topB + sideB * 0.5f)
+                lineTo(leftB + sideB * 0.5f, topB + sideB)
+                lineTo(leftB, topB + sideB * 0.5f)
+                close()
+            }
+            drawPaper(path, paper1, paper2, shadow, leftB, topB, sideB, opacity * 0.7f)
         }
 
-        // C — загнутый угол у нижнего края (справа снизу), rotate(-4deg)
+        // C — нижний треугольник (220×180, right 8%, bottom -90).
+        val widthC = 220.dp.toPx()
+        val heightC = 180.dp.toPx()
+        val leftC = w * 0.92f - widthC
+        val topC = h - heightC + 90.dp.toPx()
         withTransform({
             translate(0f, -lift * driftC)
-            rotate(-4f, Offset(w * 0.74f, h * 0.86f))
+            rotate(-4f - driftC * 1.2f, Offset(leftC + widthC / 2f, topC + heightC / 2f))
         }) {
-            val left = w * 0.58f
-            val top = h * 0.74f
-            drawPath(
-                path(
-                    left to top,
-                    left + w * 0.44f to top,
-                    left + w * 0.26f to top + h * 0.3f
-                ),
-                brush(left, top, w * 0.35f, opacity)
-            )
+            val path = Path().apply {
+                moveTo(leftC, topC)
+                lineTo(leftC + widthC, topC)
+                lineTo(leftC + widthC * 0.58f, topC + heightC)
+                close()
+            }
+            drawPaper(path, paper1, paper2, shadow, leftC, topC, widthC, opacity * 0.8f)
         }
 
-        // D — тихий пятиугольник вверху, rotate(16deg)
+        // D — тихий пятиугольник (96×96, top 9%, right 12%).
+        val sideD = 96.dp.toPx()
+        val leftD = w * 0.88f - sideD
+        val topD = h * 0.09f
         withTransform({
-            translate(0f, -lift * driftD)
-            rotate(16f, Offset(w * 0.78f, h * 0.24f))
+            translate(0f, -lift * 0.6f * driftD)
+            rotate(16f + driftD * 2f, Offset(leftD + sideD / 2f, topD + sideD / 2f))
         }) {
-            val s = w * 0.26f
-            val left = w * 0.65f
-            val top = h * 0.2f
-            drawPath(
-                path(
-                    left + s * 0.5f to top,
-                    left + s to top + s * 0.34f,
-                    left + s * 0.8f to top + s,
-                    left + s * 0.2f to top + s,
-                    left to top + s * 0.34f
-                ),
-                brush(left, top, s, opacity * 0.5f)
-            )
+            val path = Path().apply {
+                moveTo(leftD + sideD * 0.5f, topD)
+                lineTo(leftD + sideD, topD + sideD * 0.34f)
+                lineTo(leftD + sideD * 0.8f, topD + sideD)
+                lineTo(leftD + sideD * 0.2f, topD + sideD)
+                lineTo(leftD, topD + sideD * 0.34f)
+                close()
+            }
+            drawPaper(path, paper1, paper2, shadow, leftD, topD, sideD, opacity * 0.5f)
         }
     }
+}
+
+private fun DrawScope.drawPaper(
+    path: Path, paper1: Color, paper2: Color, shadow: Color,
+    left: Float, top: Float, side: Float, alpha: Float
+) {
+    val start = Offset(left, top)
+    val end = Offset(left + side * 0.75f, top + side)
+    drawPath(
+        path,
+        Brush.linearGradient(
+            colors = listOf(paper1.copy(alpha = alpha), paper2.copy(alpha = alpha)),
+            start = start,
+            end = end
+        )
+    )
+    drawPath(
+        path,
+        Brush.linearGradient(
+            0f to Color.Transparent,
+            0.58f to Color.Transparent,
+            1f to shadow.copy(alpha = alpha),
+            start = start,
+            end = end
+        )
+    )
 }
 
 private const val PAPER_AGSL = """

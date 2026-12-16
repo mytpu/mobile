@@ -17,7 +17,10 @@ private val Onest = FontFamily(
 )
 
 internal val Typography = Typography(
-    headlineLarge = TextStyle(fontFamily = Onest, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 32.sp),
+    headlineLarge = TextStyle(
+        fontFamily = Onest, fontWeight = FontWeight.Bold, fontSize = 22.sp,
+        lineHeight = 26.sp, letterSpacing = (-0.5).sp
+    ),
     headlineMedium = TextStyle(fontFamily = Onest, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 30.sp),
     titleLarge = TextStyle(fontFamily = Onest, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, lineHeight = 24.sp),
     titleMedium = TextStyle(fontFamily = Onest, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 22.sp),

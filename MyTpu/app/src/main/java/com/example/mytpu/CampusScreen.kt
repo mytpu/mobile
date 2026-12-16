@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.mytpu.ui.theme.DemoSpacing
@@ -44,6 +45,7 @@ import java.nio.charset.StandardCharsets
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 private val CAMPUS_FILTERS = listOf(
@@ -80,7 +82,6 @@ internal fun CampusScreen(openUrl: (String) -> Boolean) {
                 label = { Text("Спорт и инфраструктура") })
         }
 
-        Text("3D-карта кампуса", style = MaterialTheme.typography.titleMedium)
         CampusMap3D(
             buildings = filtered,
             selected = selected,
@@ -94,7 +95,7 @@ internal fun CampusScreen(openUrl: (String) -> Boolean) {
             },
             onSelect = { selected = it }
         )
-        Text("Потяните карту — поворот и наклон, щипок — масштаб, нажатие по корпусу — выбор.",
+        Text("Потяните — поворот и наклон, щипок — масштаб, нажатие — выбор корпуса.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -154,6 +155,7 @@ internal fun CampusScreen(openUrl: (String) -> Boolean) {
 }
 
 private data class Face3D(val points: List<Offset>, val depth: Float, val color: Color, val outline: Boolean)
+private data class CampusFit(val scale: Float, val offsetX: Float, val offsetY: Float)
 
 @Composable
 private fun CampusMap3D(
@@ -190,16 +192,17 @@ private fun CampusMap3D(
     val sinYaw = sin(yaw)
     val cosPitch = cos(pitch)
     val sinPitch = sin(pitch)
+    val padPx = with(LocalDensity.current) { 16.dp.toPx() }
 
-    fun project(x: Float, y: Float, z: Float, w: Float, h: Float): Offset {
+    fun project(x: Float, y: Float, z: Float, fit: CampusFit): Offset {
         val dx = x - centerX
         val dz = z - centerZ
         val rx = dx * cosYaw - dz * sinYaw
         val rz = dx * sinYaw + dz * cosYaw
-        val scale = (w / (span * 1.55f)) * zoom
-        val sx = w / 2f + rx * scale
-        val sy = h * 0.54f + (rz * sinPitch - y * cosPitch) * scale
-        return Offset(sx, sy)
+        return Offset(
+            fit.offsetX + rx * fit.scale,
+            fit.offsetY + (rz * sinPitch - y * cosPitch) * fit.scale
+        )
     }
 
     fun faceColor(kind: String, factor: Float): Color {
@@ -217,25 +220,27 @@ private fun CampusMap3D(
             .clip(RoundedCornerShape(16.dp))
             .background(mapBg)
             .onSizeChanged { canvasSize = it }
-            .pointerInput(Unit) {
+            .pointerInput(yaw, pitch, zoom, canvasSize, buildings) {
                 detectTapGestures { tap ->
                     val size = canvasSize
                     if (size.width == 0) return@detectTapGestures
+                    val fit = computeCampusFit(
+                        buildings, centerX, centerZ, yaw, pitch, zoom,
+                        size.width.toFloat(), size.height.toFloat(), padPx
+                    )
                     val nearest = buildings.minByOrNull { building ->
                         val point = projectCampusPoint(
                             building.x, building.y + building.h / 2f, building.z,
-                            centerX, centerZ, span, yaw, pitch, zoom,
-                            size.width.toFloat(), size.height.toFloat()
+                            centerX, centerZ, yaw, pitch, fit
                         )
                         abs(point.x - tap.x) + abs(point.y - tap.y)
                     }
                     if (nearest != null) {
                         val point = projectCampusPoint(
                             nearest.x, nearest.y + nearest.h / 2f, nearest.z,
-                            centerX, centerZ, span, yaw, pitch, zoom,
-                            size.width.toFloat(), size.height.toFloat()
+                            centerX, centerZ, yaw, pitch, fit
                         )
-                        if (abs(point.x - tap.x) + abs(point.y - tap.y) < 90.dp.toPx()) {
+                        if (abs(point.x - tap.x) + abs(point.y - tap.y) < 44.dp.toPx()) {
                             onSelect(nearest)
                         }
                     }
@@ -254,13 +259,16 @@ private fun CampusMap3D(
         Canvas(Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
+            val fit = computeCampusFit(
+                buildings, centerX, centerZ, yaw, pitch, zoom, w, h, padPx
+            )
             // Дорожки-оси на земле, чтобы читалась глубина сцены.
             for (step in -2..2) {
                 val y = step * span * 0.28f
-                val a = project(centerX - span * 0.75f, 0f, centerZ + y, w, h)
-                val b = project(centerX + span * 0.75f, 0f, centerZ + y, w, h)
-                val c = project(centerX + y, 0f, centerZ - span * 0.75f, w, h)
-                val d = project(centerX + y, 0f, centerZ + span * 0.75f, w, h)
+                val a = project(centerX - span * 0.75f, 0f, centerZ + y, fit)
+                val b = project(centerX + span * 0.75f, 0f, centerZ + y, fit)
+                val c = project(centerX + y, 0f, centerZ - span * 0.75f, fit)
+                val d = project(centerX + y, 0f, centerZ + span * 0.75f, fit)
                 drawLine(groundLine, a, b, strokeWidth = 1.5f)
                 drawLine(groundLine, c, d, strokeWidth = 1.5f)
             }
@@ -279,7 +287,7 @@ private fun CampusMap3D(
                 val sideB = if (isSelected) highlight.copy(alpha = 0.68f) else faceColor(building.kind, 0.58f)
 
                 fun addFace(points: List<Triple<Float, Float, Float>>, color: Color) {
-                    val projected = points.map { (px, py, pz) -> project(px, py, pz, w, h) }
+                    val projected = points.map { (px, py, pz) -> project(px, py, pz, fit) }
                     val avgDepth = points.map { (px, _, pz) ->
                         (px - centerX) * sinYaw + (pz - centerZ) * cosYaw
                     }.average().toFloat()
@@ -334,17 +342,65 @@ private fun kindLabel(kind: String) = when (kind) {
 
 private fun projectCampusPoint(
     x: Float, y: Float, z: Float,
-    centerX: Float, centerZ: Float, span: Float,
-    yaw: Float, pitch: Float, zoom: Float,
-    width: Float, height: Float
+    centerX: Float, centerZ: Float,
+    yaw: Float, pitch: Float, fit: CampusFit
 ): Offset {
     val dx = x - centerX
     val dz = z - centerZ
     val rx = dx * cos(yaw) - dz * sin(yaw)
     val rz = dx * sin(yaw) + dz * cos(yaw)
-    val scale = (width / (span * 1.55f)) * zoom
     return Offset(
-        width / 2f + rx * scale,
-        height * 0.54f + (rz * sin(pitch) - y * cos(pitch)) * scale
+        fit.offsetX + rx * fit.scale,
+        fit.offsetY + (rz * sin(pitch) - y * cos(pitch)) * fit.scale
+    )
+}
+
+private fun computeCampusFit(
+    buildings: List<CampusBuilding3D>,
+    centerX: Float, centerZ: Float,
+    yaw: Float, pitch: Float, zoom: Float,
+    width: Float, height: Float, pad: Float
+): CampusFit {
+    if (buildings.isEmpty() || width <= 0f || height <= 0f) {
+        return CampusFit(0f, width / 2f, height / 2f)
+    }
+    val cosYaw = cos(yaw)
+    val sinYaw = sin(yaw)
+    val sinPitch = sin(pitch)
+    val cosPitch = cos(pitch)
+    var minRx = Float.MAX_VALUE
+    var maxRx = -Float.MAX_VALUE
+    var minRy = Float.MAX_VALUE
+    var maxRy = -Float.MAX_VALUE
+    for (building in buildings) {
+        val yTop = building.y + building.h / 2f
+        val yBottom = building.y - building.h / 2f
+        for (sx in listOf(-1f, 1f)) {
+            for (sz in listOf(-1f, 1f)) {
+                val x = building.x + sx * building.w / 2f
+                val z = building.z + sz * building.d / 2f
+                val dx = x - centerX
+                val dz = z - centerZ
+                val rx = dx * cosYaw - dz * sinYaw
+                val rz = dx * sinYaw + dz * cosYaw
+                minRx = min(minRx, rx)
+                maxRx = max(maxRx, rx)
+                val top = rz * sinPitch - yTop * cosPitch
+                val bottom = rz * sinPitch - yBottom * cosPitch
+                minRy = min(minRy, min(top, bottom))
+                maxRy = max(maxRy, max(top, bottom))
+            }
+        }
+    }
+    val rangeX = max(maxRx - minRx, 1f)
+    val rangeY = max(maxRy - minRy, 1f)
+    val scale = min(
+        max(width - 2f * pad, 1f) / rangeX,
+        max(height - 2f * pad, 1f) / rangeY
+    ) * zoom
+    return CampusFit(
+        scale = scale,
+        offsetX = width / 2f - (minRx + maxRx) / 2f * scale,
+        offsetY = height / 2f - (minRy + maxRy) / 2f * scale
     )
 }

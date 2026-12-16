@@ -115,8 +115,7 @@ internal fun DemoShell(
             } else {
                 when (tab) {
                     DemoTab.HOME -> HomeScreen(
-                        profile, { tab = DemoTab.SCHEDULE }, { tab = DemoTab.CHAT }, { academicOpen = true },
-                        viewModel::readAcademic
+                        profile, { tab = DemoTab.SCHEDULE }, { tab = DemoTab.CHAT }, viewModel::readAcademic
                     )
                     DemoTab.CAMPUS -> CampusScreen { openBrowser(Uri.parse(it)) }
                     DemoTab.SERVICES -> ServicesScreen(

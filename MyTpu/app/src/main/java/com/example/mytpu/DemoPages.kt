@@ -59,7 +59,6 @@ internal fun HomeScreen(
     profile: UserProfile,
     onSchedule: () -> Unit,
     onAssistant: () -> Unit,
-    onAcademic: () -> Unit,
     readAcademic: suspend (AcademicResource) -> AcademicState
 ) {
     val context = LocalContext.current
@@ -123,17 +122,12 @@ internal fun HomeScreen(
             in 18..22 -> R.string.greeting_evening
             else -> R.string.greeting_night
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(date, style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(greeting, profile.name), style = MaterialTheme.typography.headlineLarge)
-            }
+        Text(date, style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(greeting, profile.name), style = MaterialTheme.typography.headlineLarge)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             DemoChip()
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Доска", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = { configure = true }) {
                 Text("Настроить доску")
             }
@@ -170,9 +164,6 @@ internal fun HomeScreen(
             OutlinedButton(onClick = onAssistant, modifier = Modifier.weight(1f)) {
                 Text("Помощник")
             }
-        }
-        if (BuildConfig.DEBUG) {
-            TextButton(onClick = onAcademic) { Text(stringResource(R.string.academic_title)) }
         }
     }
 
@@ -249,7 +240,10 @@ private fun DemoChip() {
 @Composable
 private fun WidgetCard(widget: BoardWidget, badge: String? = null, content: @Composable ColumnScope.() -> Unit) {
     OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(DemoSpacing.page), verticalArrangement = Arrangement.spacedBy(DemoSpacing.small)) {
+        Column(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(widget.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (badge != null) {
@@ -293,19 +287,17 @@ private fun TodayWidget(
                     Text("Сегодня пар нет", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    rows.take(when (size) { "S" -> 2; "M" -> 4; else -> 6 }).forEach { lesson ->
-                        Row {
-                            Text("${lesson.start.orEmpty()} – ${lesson.end.orEmpty()}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(96.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(lesson.subject.orEmpty(), style = MaterialTheme.typography.titleSmall)
-                                val room = lesson.room?.let { " · ауд. $it" } ?: ""
-                                Text("пара$room", style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                    rows.take(when (size) { "S" -> 2; "M" -> 4; else -> 6 }).forEachIndexed { index, lesson ->
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Column {
+                            Text(lesson.subject.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                            val room = lesson.room?.let { " · ауд. $it" } ?: ""
+                            Text(
+                                "${lesson.start.orEmpty()}–${lesson.end.orEmpty()}$room",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
