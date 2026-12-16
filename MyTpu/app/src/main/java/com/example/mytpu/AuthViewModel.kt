@@ -11,6 +11,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class AuthViewModel : ViewModel() {
@@ -27,6 +28,10 @@ class AuthViewModel : ViewModel() {
     var mlResponse by mutableStateOf("")
         private set
     var mlSources by mutableStateOf<List<ChatSource>>(emptyList())
+        private set
+    var mlCards by mutableStateOf<List<AssistantCard>>(emptyList())
+        private set
+    var mlStatus by mutableStateOf<String?>(null)
         private set
     var chatError by mutableStateOf<Int?>(null)
         private set
@@ -172,6 +177,8 @@ class AuthViewModel : ViewModel() {
         mlQuestion = ""
         mlResponse = ""
         mlSources = emptyList()
+        mlCards = emptyList()
+        mlStatus = null
         chatError = null
         isMLProcessing = false
     }
@@ -184,37 +191,78 @@ class AuthViewModel : ViewModel() {
         mlQuestion = message
         mlResponse = ""
         mlSources = emptyList()
+        mlCards = emptyList()
+        mlStatus = null
         isMLProcessing = true
         chatError = null
         val generation = ++chatGeneration
         val requestedConversation = conversationId
-        chatRequest = viewModelScope.launch {
+        chatRequest = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val response = ApiClient.assistant.sendMessage("Bearer $current", MLRequest(message, requestedConversation))
+                val response = ApiClient.assistant.streamMessage("Bearer $current", MLRequest(message, requestedConversation))
                 if (token != current || chatGeneration != generation) {
                     response.errorBody()?.close()
                     return@launch
                 }
-                val answer = response.body()
-                response.errorBody()?.close()
-                when {
-                    response.code() == 401 -> clearSession(R.string.auth_expired)
-                    response.code() == 404 && requestedConversation != null -> {
-                        conversationId = null
-                        chatError = R.string.chat_expired
+                if (!response.isSuccessful) {
+                    response.errorBody()?.close()
+                    when {
+                        response.code() == 401 -> clearSession(R.string.auth_expired)
+                        response.code() == 404 && requestedConversation != null -> {
+                            conversationId = null
+                            chatError = R.string.chat_expired
+                        }
+                        else -> chatError = R.string.chat_error
                     }
-                    answer == null || answer.message.isBlank() -> chatError = R.string.chat_error
-                    else -> {
-                        conversationId = answer.conversationId
-                        mlResponse = answer.message
-                        mlSources = answer.sources.orEmpty().filterNotNull().filter { it.safeUrl() != null }
+                    return@launch
+                }
+                val body = response.body() ?: run {
+                    chatError = R.string.chat_error
+                    return@launch
+                }
+                body.use { stream ->
+                    stream.charStream().buffered().use { reader ->
+                        readChatStream(reader) { event ->
+                            if (token != current || chatGeneration != generation) return@readChatStream
+                            when (event) {
+                                is ChatStreamEvent.Meta -> conversationId = event.conversationId
+                                is ChatStreamEvent.Status -> mlStatus = event.label
+                                is ChatStreamEvent.Delta -> {
+                                    mlResponse += event.text
+                                    mlStatus = null
+                                }
+                                is ChatStreamEvent.Card -> mlCards = mlCards + event.card
+                                is ChatStreamEvent.Sources -> {
+                                    val existing = mlSources.mapNotNull { it.url }.toSet()
+                                    mlSources = mlSources + event.sources.filter {
+                                        it.safeUrl() != null && it.url !in existing
+                                    }
+                                }
+                                is ChatStreamEvent.Error -> {
+                                    mlStatus = null
+                                    if (event.code == "conversation_not_found") {
+                                        conversationId = null
+                                        chatError = R.string.chat_expired
+                                    } else {
+                                        chatError = R.string.chat_error
+                                    }
+                                }
+                                ChatStreamEvent.Done -> mlStatus = null
+                            }
+                        }
                     }
+                }
+                if (token == current && chatGeneration == generation &&
+                    mlResponse.isBlank() && mlCards.isEmpty() && chatError == null
+                ) {
+                    chatError = R.string.chat_error
                 }
             } catch (_: IOException) {
                 if (token == current && chatGeneration == generation) chatError = R.string.chat_error
             } finally {
                 if (token == current && chatGeneration == generation) {
                     isMLProcessing = false
+                    mlStatus = null
                     chatRequest = null
                 }
             }

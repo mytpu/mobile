@@ -110,6 +110,9 @@ internal fun AssistantScreen(viewModel: AuthViewModel, openBrowser: (Uri) -> Boo
                     Text(viewModel.mlResponse, Modifier.padding(DemoSpacing.page))
                 }
             }
+            if (viewModel.mlCards.isNotEmpty()) {
+                viewModel.mlCards.forEach { card -> AssistantCardView(card, openBrowser) }
+            }
             if (viewModel.mlSources.isNotEmpty()) {
                 Text(stringResource(R.string.chat_sources), style = MaterialTheme.typography.titleSmall)
                 viewModel.mlSources.forEach { source ->
@@ -136,7 +139,7 @@ internal fun AssistantScreen(viewModel: AuthViewModel, openBrowser: (Uri) -> Boo
                     }
                 }
             }
-            if (viewModel.isMLProcessing) Text(stringResource(R.string.chat_loading))
+            if (viewModel.isMLProcessing) Text(viewModel.mlStatus ?: stringResource(R.string.chat_loading))
             viewModel.chatError?.let { error ->
                 Text(stringResource(error), color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = viewModel::retryChat, enabled = enabled) {
@@ -166,6 +169,51 @@ internal fun AssistantScreen(viewModel: AuthViewModel, openBrowser: (Uri) -> Boo
                 ) {
                     Icon(painterResource(R.drawable.ic_demo_send), stringResource(R.string.chat_send))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantCardView(card: AssistantCard, openBrowser: (Uri) -> Boolean) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(Modifier.padding(DemoSpacing.gap), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(card.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                if (card.items.isNotEmpty()) {
+                    Text(card.items.size.toString(), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(card.summary, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            card.items.forEach { item ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title, style = MaterialTheme.typography.titleSmall)
+                        item.meta?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        item.excerpt?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        }
+                    }
+                    if (item.url != null && item.url.startsWith("https://")) {
+                        TextButton(onClick = { openBrowser(Uri.parse(item.url)) }) { Text("Открыть") }
+                    }
+                }
+            }
+            card.hint?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
