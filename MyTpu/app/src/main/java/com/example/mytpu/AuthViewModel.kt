@@ -88,7 +88,8 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    private fun academicKey(resource: AcademicResource) = "academic:${resource.name}"
+    /** v2 — с полями teacher/building/kind; старые записи кэша без них не смешиваем. */
+    private fun academicKey(resource: AcademicResource) = "academic:v2:${resource.name}"
 
     private fun cachedAcademic(resource: AcademicResource): AcademicState? = when (resource) {
         AcademicResource.SCHEDULE -> DataCache.get<List<AcademicLesson>>(
