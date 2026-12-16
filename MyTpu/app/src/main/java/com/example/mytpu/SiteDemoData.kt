@@ -14,6 +14,7 @@ data class DemoRequest(val number: String, val title: String, val place: String,
 data class DemoService(val id: String, val title: String, val subtitle: String, val url: String, val gateway: Boolean)
 data class DemoQuickAction(val title: String, val prompt: String)
 data class DemoAccessApp(val title: String, val scope: String, val status: String)
+data class DemoNotification(val id: String, val service: String, val title: String, val text: String, val time: String, val unread: Boolean)
 data class DemoBuilding(val title: String, val kind: String, val address: String)
 
 object SiteDemoData {
@@ -95,6 +96,13 @@ object SiteDemoData {
         DemoAccessApp("Помощник «Мой ТПУ»", "документы, расписание", "подключено"),
         DemoAccessApp("Календарь ТПУ", "расписание", "по запросу"),
         DemoAccessApp("Внешний клиент по MCP", "документы", "нет доступа"),
+    )
+
+    val notifications = listOf(
+        DemoNotification("nt-1", "moodle", "Дедлайн сегодня", "Лабораторная № 4 по программированию закрывается в 23:59", "09:12", true),
+        DemoNotification("nt-2", "help", "Заявка в работе", "№ 41028 «Не открывается курс в Moodle» — назначена исполнителю", "08:55", true),
+        DemoNotification("nt-3", "mail", "Письмо от деканата", "Заседание старост в среду, 14:30, ауд. 210", "08:40", true),
+        DemoNotification("nt-4", "rasp", "Изменение в расписании", "Физика в пятницу перенесена из Л-4 в Л-2", "вчера", false),
     )
 
     val buildings = listOf(

@@ -2,6 +2,7 @@ package com.example.mytpu
 
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,12 +15,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +43,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
 import com.example.mytpu.ui.theme.DemoTheme
 
 private enum class DemoTab(val label: Int, val icon: Int) {
@@ -56,6 +64,8 @@ internal fun DemoShell(
 ) {
     var tab by rememberSaveable(profile.id) { mutableStateOf(DemoTab.HOME) }
     var profileOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
+    var notificationsOpen by remember { mutableStateOf(false) }
+    var readIds by remember { mutableStateOf(setOf<String>()) }
     var academicOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
     var scheduleQuery by remember(profile.id) { mutableStateOf("") }
     val closeSchedule = {
@@ -67,7 +77,8 @@ internal fun DemoShell(
     Box(Modifier.fillMaxSize()) {
         PaperBackdrop(Modifier.matchParentSize())
         Column(Modifier.fillMaxSize()) {
-            ShellTopBar(profile, theme, onTheme) { profileOpen = !profileOpen }
+            val unreadCount = SiteDemoData.notifications.count { it.unread && it.id !in readIds }
+            ShellTopBar(profile, theme, onTheme, unreadCount, { notificationsOpen = true }) { profileOpen = !profileOpen }
             Box(Modifier.weight(1f)) {
             if (profileOpen) {
                 ProfileScreen(
@@ -146,6 +157,44 @@ internal fun DemoShell(
             }
         }
     }
+    if (notificationsOpen) {
+        AlertDialog(
+            onDismissRequest = { notificationsOpen = false },
+            title = { Text("Уведомления") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SiteDemoData.notifications.forEach { item ->
+                        val unread = item.unread && item.id !in readIds
+                        OutlinedCard(
+                            Modifier.fillMaxWidth().clickable { readIds = readIds + item.id },
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (unread) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(item.title, style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.weight(1f))
+                                    Text(item.time, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(item.text, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { readIds = SiteDemoData.notifications.map { it.id }.toSet() }) {
+                    Text("Прочитать все")
+                }
+            },
+            dismissButton = { TextButton(onClick = { notificationsOpen = false }) { Text("Закрыть") } }
+        )
+    }
 }
 
 @Composable
@@ -153,6 +202,8 @@ private fun ShellTopBar(
     profile: UserProfile,
     theme: DemoTheme,
     onTheme: (DemoTheme) -> Unit,
+    unreadCount: Int,
+    onNotifications: () -> Unit,
     onAvatar: () -> Unit
 ) {
     Surface(color = MaterialTheme.colorScheme.surface) {
@@ -169,6 +220,15 @@ private fun ShellTopBar(
                     onTheme(if (theme == DemoTheme.LIGHT) DemoTheme.GRAPHITE else DemoTheme.LIGHT)
                 }) {
                     Text(if (theme == DemoTheme.LIGHT) "Графит" else "Светлая")
+                }
+                TextButton(onClick = onNotifications) {
+                    BadgedBox(badge = {
+                        if (unreadCount > 0) {
+                            Badge { Text(unreadCount.toString()) }
+                        }
+                    }) {
+                        Icon(painterResource(R.drawable.ic_demo_bell), contentDescription = "Уведомления")
+                    }
                 }
                 Surface(
                     shape = CircleShape,
