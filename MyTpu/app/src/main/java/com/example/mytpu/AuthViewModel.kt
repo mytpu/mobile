@@ -48,7 +48,7 @@ class AuthViewModel : ViewModel() {
         clearSession(R.string.auth_expired)
     }
     val scheduleState: ScheduleState get() = schedule.state
-    private val calendar = DemoCalendar(viewModelScope, ApiClient.calendar) { clearSession(R.string.auth_expired) }
+    private val calendar = DemoCalendar(viewModelScope, ApiClient.calendar) {}
     private val academic = AcademicReader(ApiClient.academic)
     internal val calendarAvailability: CalendarAvailability get() = calendar.availability
     internal val calendarState: CalendarState? get() = calendar.state
@@ -70,7 +70,6 @@ class AuthViewModel : ViewModel() {
         if (isLoggingOut) return AcademicState.SignInRequired
         val result = academic.read(resource, current)
         if (token != current || isLoggingOut) return AcademicState.SignInRequired
-        if (result == AcademicState.SignInRequired) clearSession(R.string.auth_expired)
         return when (result) {
             is AcademicState.Schedule -> {
                 DataCache.put(academicKey(resource), result.rows)

@@ -13,10 +13,14 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
 import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGL10
+import javax.microedition.khronos.egl.EGLDisplay
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -27,7 +31,7 @@ import kotlin.math.sqrt
  * повторяют src/map/scene.ts и campus.ts сайта.
  */
 internal class CampusGLView(context: Context) : GLSurfaceView(context) {
-    private val renderer = CampusGLRenderer(context.assets)
+    private val renderer = CampusGLRenderer(context.assets) { requestRender() }
     var onPick: ((String?) -> Unit)? = null
 
     private val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -55,6 +59,7 @@ internal class CampusGLView(context: Context) : GLSurfaceView(context) {
 
     init {
         setEGLContextClientVersion(2)
+        setEGLConfigChooser(MsaaConfigChooser())
         setRenderer(renderer)
         renderMode = RENDERMODE_WHEN_DIRTY
     }
@@ -66,8 +71,7 @@ internal class CampusGLView(context: Context) : GLSurfaceView(context) {
     }
 
     fun setSelected(id: String?) {
-        if (renderer.selectedId == id) return
-        renderer.selectedId = id
+        renderer.setSelected(id)
         requestRender()
     }
 
@@ -84,21 +88,63 @@ internal class CampusGLView(context: Context) : GLSurfaceView(context) {
     }
 }
 
+/** RGBA8888 + depth 24 + MSAA ×4 (если устройство не умеет — честный откат без MSAA). */
+private class MsaaConfigChooser : GLSurfaceView.EGLConfigChooser {
+    override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+        fun find(samples: Int, depth: Int): EGLConfig? {
+            val extra = if (samples > 0) {
+                intArrayOf(EGL10.EGL_SAMPLE_BUFFERS, 1, EGL10.EGL_SAMPLES, samples)
+            } else intArrayOf()
+            val attrs = intArrayOf(
+                EGL10.EGL_RENDERABLE_TYPE, 4,
+                EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT,
+                EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8,
+                EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_ALPHA_SIZE, 8,
+                EGL10.EGL_DEPTH_SIZE, depth, EGL10.EGL_STENCIL_SIZE, 0,
+                *extra,
+                EGL10.EGL_NONE
+            )
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val count = IntArray(1)
+            return if (egl.eglChooseConfig(display, attrs, configs, 1, count) && count[0] > 0) {
+                configs[0]
+            } else null
+        }
+        find(4, 24)?.let { return it }
+        find(0, 24)?.let { return it }
+        find(0, 16)?.let { return it }
+        throw IllegalArgumentException("Подходящий EGLConfig не найден")
+    }
+}
+
 private data class DrawCall(val startIndex: Int, val indexCount: Int, val material: Int, val node: Int)
 
-private class CampusGLRenderer(private val assets: AssetManager) : GLSurfaceView.Renderer {
+private class CampusGLRenderer(
+    private val assets: AssetManager,
+    private val requestFrame: () -> Unit
+) : GLSurfaceView.Renderer {
     @Volatile var dark = true
     @Volatile var selectedId: String? = null
 
     private var width = 1
     private var height = 1
-    @Volatile private var yaw = 0.682f
-    @Volatile private var elevation = 0.655f
-    @Volatile private var distance = 1330f
+    private val lock = Any()
 
-    private val targetX = 0f
-    private val targetY = 20f
-    private val targetZ = -20f
+    // Камера как в scene.ts: стартовый обзор OVERVIEW_POS × 0.74 для узкого экрана.
+    private var camX = 666f
+    private var camY = 828.8f
+    private var camZ = 799.2f
+    private var targetX = 0f
+    private var targetY = 20f
+    private var targetZ = -20f
+    private var flying = false
+    private var flyToCamX = camX
+    private var flyToCamY = camY
+    private var flyToCamZ = camZ
+    private var flyToTargetX = targetX
+    private var flyToTargetY = targetY
+    private var flyToTargetZ = targetZ
+    private var lastFrameNanos = 0L
     private val fov = 46f
 
     private val view = FloatArray(16)
@@ -179,10 +225,14 @@ private class CampusGLRenderer(private val assets: AssetManager) : GLSurfaceView
         GLES20.glClearColor(sky[0] / 255f, sky[1] / 255f, sky[2] / 255f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
-        rebuildMvp()
+        val keepFlying = synchronized(lock) {
+            advanceFlight()
+            rebuildMvp()
+            flying
+        }
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
-        GLES20.glUniform3f(uLightDir, 0.457f, 0.679f, 0.546f)
+        GLES20.glUniform3f(uLightDir, 0.465f, 0.690f, 0.555f)
         GLES20.glUniform1f(uHemi, if (dark) 0.5f else 1.15f)
         GLES20.glUniform1f(uSun, if (dark) 0.75f else 2.1f)
 
@@ -206,26 +256,108 @@ private class CampusGLRenderer(private val assets: AssetManager) : GLSurfaceView
                 draw.startIndex * 2
             )
         }
+        if (keepFlying) requestFrame()
     }
 
     fun orbit(dx: Float, dy: Float) {
-        yaw -= dx * 0.0055f
-        elevation = (elevation + dy * 0.005f).coerceIn(0.18f, 1.32f)
+        synchronized(lock) {
+            flying = false
+            val ox = camX - targetX
+            val oy = camY - targetY
+            val oz = camZ - targetZ
+            val radius = sqrt(ox * ox + oy * oy + oz * oz).coerceAtLeast(1f)
+            var yaw = atan2(ox, oz)
+            var elevation = asin((oy / radius).coerceIn(-1f, 1f))
+            yaw -= dx * 0.0055f
+            elevation = (elevation + dy * 0.005f).coerceIn(0.18f, 1.32f)
+            camX = targetX + radius * cos(elevation) * sin(yaw)
+            camY = targetY + radius * sin(elevation)
+            camZ = targetZ + radius * cos(elevation) * cos(yaw)
+        }
     }
 
     fun zoomBy(factor: Float) {
-        distance = (distance / factor).coerceIn(50f, 1600f)
+        synchronized(lock) {
+            flying = false
+            val ox = camX - targetX
+            val oy = camY - targetY
+            val oz = camZ - targetZ
+            val current = sqrt(ox * ox + oy * oy + oz * oz).coerceAtLeast(1f)
+            val next = (current / factor).coerceIn(50f, 1600f)
+            val k = next / current
+            camX = targetX + ox * k
+            camY = targetY + oy * k
+            camZ = targetZ + oz * k
+        }
     }
 
     fun resetView() {
-        yaw = 0.682f
-        elevation = 0.655f
-        distance = 1330f
+        synchronized(lock) {
+            flyTo(666f, 828.8f, 799.2f, 0f, 20f, -20f)
+        }
+    }
+
+    fun setSelected(id: String?) {
+        if (selectedId == id) return
+        selectedId = id
+        synchronized(lock) {
+            val building = id?.let { CAMPUS_BUILDINGS_3D.firstOrNull { b -> b.id == it } }
+            if (building == null) {
+                flyTo(666f, 828.8f, 799.2f, 0f, 20f, -20f)
+            } else {
+                val radius = maxOf(building.w, building.d, 36f)
+                val distance = (radius * 2.6f).coerceIn(120f, 720f)
+                val px = building.x + 0.465f * distance
+                val py = maxOf(building.y + 0.690f * distance, building.y + building.h + 60f)
+                val pz = building.z + 0.555f * distance
+                flyTo(px, py, pz, building.x, building.y, building.z)
+            }
+        }
+    }
+
+    private fun flyTo(cx: Float, cy: Float, cz: Float, tx: Float, ty: Float, tz: Float) {
+        flyToCamX = cx
+        flyToCamY = cy
+        flyToCamZ = cz
+        flyToTargetX = tx
+        flyToTargetY = ty
+        flyToTargetZ = tz
+        lastFrameNanos = System.nanoTime()
+        flying = true
+    }
+
+    private fun advanceFlight() {
+        if (!flying) return
+        val now = System.nanoTime()
+        val delta = ((now - lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0f, 0.1f)
+        lastFrameNanos = now
+        val factor = 1f - exp(-delta * 3.2f)
+        camX += (flyToCamX - camX) * factor
+        camY += (flyToCamY - camY) * factor
+        camZ += (flyToCamZ - camZ) * factor
+        targetX += (flyToTargetX - targetX) * factor
+        targetY += (flyToTargetY - targetY) * factor
+        targetZ += (flyToTargetZ - targetZ) * factor
+        val dx = camX - flyToCamX
+        val dy = camY - flyToCamY
+        val dz = camZ - flyToCamZ
+        if (dx * dx + dy * dy + dz * dz < 4f) {
+            camX = flyToCamX
+            camY = flyToCamY
+            camZ = flyToCamZ
+            targetX = flyToTargetX
+            targetY = flyToTargetY
+            targetZ = flyToTargetZ
+            flying = false
+        }
     }
 
     /** Ближайший корпус под точкой касания: проекция его габарита на экран. */
     fun pick(sx: Float, sy: Float): String? {
-        rebuildMvp()
+        val localMvp = synchronized(lock) {
+            rebuildMvp()
+            mvp.copyOf()
+        }
         var bestId: String? = null
         var bestScore = Float.MAX_VALUE
         val out = FloatArray(4)
@@ -241,7 +373,7 @@ private class CampusGLRenderer(private val assets: AssetManager) : GLSurfaceView
                         val y = building.y + iy * building.h / 2f
                         val z = building.z + iz * building.d / 2f
                         Matrix.multiplyMV(
-                            out, 0, mvp, 0,
+                            out, 0, localMvp, 0,
                             floatArrayOf(x, y, z, 1f), 0
                         )
                         if (out[3] <= 0f) continue
@@ -269,10 +401,7 @@ private class CampusGLRenderer(private val assets: AssetManager) : GLSurfaceView
     }
 
     private fun rebuildMvp() {
-        val ex = targetX + distance * cos(elevation) * sin(yaw)
-        val ey = targetY + distance * sin(elevation)
-        val ez = targetZ + distance * cos(elevation) * cos(yaw)
-        Matrix.setLookAtM(view, 0, ex, ey, ez, targetX, targetY, targetZ, 0f, 1f, 0f)
+        Matrix.setLookAtM(view, 0, camX, camY, camZ, targetX, targetY, targetZ, 0f, 1f, 0f)
         Matrix.perspectiveM(projection, 0, fov, width.toFloat() / height, 2f, 6000f)
         Matrix.multiplyMM(mvp, 0, projection, 0, view, 0)
     }
@@ -387,12 +516,12 @@ private class CampusGLRenderer(private val assets: AssetManager) : GLSurfaceView
         private val GROUND_DARK = floatArrayOf(18f, 18f, 20f)
 
         private val GROUND = floatArrayOf(
-            -1700f, 0f, -1700f, 0f, 1f, 0f,
-            1700f, 0f, -1700f, 0f, 1f, 0f,
-            1700f, 0f, 1700f, 0f, 1f, 0f,
-            -1700f, 0f, -1700f, 0f, 1f, 0f,
-            1700f, 0f, 1700f, 0f, 1f, 0f,
-            -1700f, 0f, 1700f, 0f, 1f, 0f
+            -1700f, -0.5f, -1700f, 0f, 1f, 0f,
+            1700f, -0.5f, -1700f, 0f, 1f, 0f,
+            1700f, -0.5f, 1700f, 0f, 1f, 0f,
+            -1700f, -0.5f, -1700f, 0f, 1f, 0f,
+            1700f, -0.5f, 1700f, 0f, 1f, 0f,
+            -1700f, -0.5f, 1700f, 0f, 1f, 0f
         )
 
         private val VERTEX_SHADER = """

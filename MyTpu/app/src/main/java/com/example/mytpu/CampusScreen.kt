@@ -1,6 +1,7 @@
 package com.example.mytpu
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,7 +87,10 @@ internal fun CampusScreen(openUrl: (String) -> Boolean) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { mapView?.resetView() }) { Text("Сбросить вид") }
+            TextButton(onClick = {
+                selected = null
+                mapView?.resetView()
+            }) { Text("Весь кампус") }
             selected?.let {
                 TextButton(onClick = { selected = null }) { Text("Снять выбор") }
             }
@@ -115,8 +119,12 @@ internal fun CampusScreen(openUrl: (String) -> Boolean) {
         }
 
         filtered.forEach { building ->
-            OutlinedCard(Modifier.fillMaxWidth(),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            OutlinedCard(Modifier.fillMaxWidth().clickable { selected = building },
+                border = BorderStroke(
+                    1.dp,
+                    if (building.id == selected?.id) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant
+                )) {
                 Row(Modifier.fillMaxWidth().padding(DemoSpacing.page),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

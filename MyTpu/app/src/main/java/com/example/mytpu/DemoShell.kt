@@ -70,6 +70,7 @@ internal fun DemoShell(
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var readIds by remember { mutableStateOf(setOf<String>()) }
+    var onlyUnread by remember { mutableStateOf(false) }
     var academicOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
     var scheduleQuery by remember(profile.id) { mutableStateOf("") }
     val closeSchedule = {
@@ -164,48 +165,84 @@ internal fun DemoShell(
         }
     }
     if (notificationsOpen) {
-        AlertDialog(
-            onDismissRequest = { notificationsOpen = false },
-            title = { Text("Уведомления") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SiteDemoData.notifications.forEach { item ->
-                        val unread = item.unread && item.id !in readIds
-                        OutlinedCard(
-                            Modifier.fillMaxWidth().clickable { readIds = readIds + item.id },
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (unread) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant
-                            )
+        val unread = SiteDemoData.notifications.filter { it.unread && it.id !in readIds }
+        val visible = if (onlyUnread) unread else SiteDemoData.notifications
+        AppDialog(title = "Уведомления", onDismiss = { notificationsOpen = false }, side = true) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { onlyUnread = !onlyUnread }) {
+                    Text(
+                        "Только новые" + if (unread.isNotEmpty()) " · ${unread.size}" else "",
+                        color = if (onlyUnread) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = { readIds = SiteDemoData.notifications.map { it.id }.toSet() },
+                    enabled = unread.isNotEmpty()
+                ) { Text("Прочитать все") }
+            }
+            visible.forEach { item ->
+                val isUnread = item.unread && item.id !in readIds
+                Surface(
+                    onClick = { readIds = readIds + item.id },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    color = if (isUnread) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surface
+                ) {
+                    Row(Modifier.padding(12.dp)) {
+                        Surface(
+                            modifier = Modifier.padding(end = 12.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(9.dp),
+                            color = if (isUnread) MaterialTheme.colorScheme.surface
+                            else MaterialTheme.colorScheme.surfaceVariant
                         ) {
-                            Column(Modifier.padding(12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(item.title, style = MaterialTheme.typography.titleSmall,
-                                        modifier = Modifier.weight(1f))
-                                    Text(item.time, style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Text(item.text, style = MaterialTheme.typography.bodySmall,
+                            Text(
+                                item.service.take(1).uppercase(),
+                                Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isUnread) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.title, style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f))
+                                Text(item.time, style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            Text(item.text, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                when (item.service) {
+                                    "moodle" -> "Moodle"
+                                    "mail" -> "Почта"
+                                    "help" -> "Заявки"
+                                    "rasp" -> "Расписание"
+                                    else -> "Сервис"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { readIds = SiteDemoData.notifications.map { it.id }.toSet() }) {
-                    Text("Прочитать все")
-                }
-            },
-            dismissButton = { TextButton(onClick = { notificationsOpen = false }) { Text("Закрыть") } }
-        )
+            }
+            Text("Уведомления собираются из сервисов ТПУ.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
     if (searchOpen) {
-        AlertDialog(
-            onDismissRequest = { searchOpen = false },
-            title = { Text("Поиск") },
-            text = {
+        AppDialog(
+            title = "Поиск",
+            onDismiss = { searchOpen = false },
+            actions = {
+                AppDialogSecondaryButton("Закрыть", onClick = { searchOpen = false })
+            }
+        ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
                         value = searchQuery,
@@ -261,9 +298,7 @@ internal fun DemoShell(
                             }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { searchOpen = false }) { Text("Закрыть") } }
-        )
+        }
     }
 }
 
@@ -323,3 +358,4 @@ private fun ShellTopBar(
         }
     }
 }
+

@@ -146,12 +146,13 @@ internal fun HomeScreen(
         } else {
             visible.forEach { widget ->
                 val size = sizes[widget.id] ?: defaultSize(widget.id)
+                val onSize = { newSize: String -> setSize(widget.id, newSize) }
                 when (widget.id) {
-                    "today" -> TodayWidget(widget, size, readAcademic)
-                    "deadlines" -> DeadlinesWidget(widget, size)
-                    "inbox" -> InboxWidget(widget, size)
-                    "marks" -> MarksWidget(widget, size, readAcademic)
-                    "requests" -> RequestsWidget(widget, size)
+                    "today" -> TodayWidget(widget, size, readAcademic, onSize)
+                    "deadlines" -> DeadlinesWidget(widget, size, onSize)
+                    "inbox" -> InboxWidget(widget, size, onSize)
+                    "marks" -> MarksWidget(widget, size, readAcademic, onSize)
+                    "requests" -> RequestsWidget(widget, size, onSize)
                 }
             }
         }
@@ -168,14 +169,27 @@ internal fun HomeScreen(
     }
 
     if (configure) {
-        AlertDialog(
-            onDismissRequest = { configure = false },
-            title = { Text("Настроить доску") },
-            text = {
+        AppDialog(
+            title = "Настроить доску",
+            onDismiss = { configure = false },
+            actions = {
+                AppDialogSecondaryButton("Сбросить", onClick = {
+                    hidden = emptySet()
+                    order = BOARD_WIDGETS.map { it.id }
+                    sizes = emptyMap<String, String>()
+                    prefs.edit().putStringSet("hidden", emptySet())
+                        .putString("order", order.joinToString(","))
+                        .putString("sizes", "").apply()
+                })
+                AppDialogPrimaryButton("Готово", onClick = { configure = false })
+            }
+        ) {
                 Column(
-                    Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Text("Отметьте виджеты, которые показывать на доске. Размер каждого виджета — под его карточкой.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     orderedWidgets.forEachIndexed { index, widget ->
                         Column {
                             Row(
@@ -195,32 +209,10 @@ internal fun HomeScreen(
                                 TextButton(onClick = { move(widget.id, 1) },
                                     enabled = index < orderedWidgets.size - 1) { Text("↓") }
                             }
-                            Row(Modifier.padding(start = 48.dp)) {
-                                val current = sizes[widget.id] ?: defaultSize(widget.id)
-                                listOf("S", "M", "L").forEach { size ->
-                                    FilterChip(
-                                        selected = current == size,
-                                        onClick = { setSize(widget.id, size) },
-                                        label = { Text(size) }
-                                    )
-                                }
-                            }
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { configure = false }) { Text("Готово") } },
-            dismissButton = {
-                TextButton(onClick = {
-                    hidden = emptySet()
-                    order = BOARD_WIDGETS.map { it.id }
-                    sizes = emptyMap<String, String>()
-                    prefs.edit().putStringSet("hidden", emptySet())
-                        .putString("order", order.joinToString(","))
-                        .putString("sizes", "").apply()
-                }) { Text("Сбросить") }
-            }
-        )
+        }
     }
 }
 
@@ -238,7 +230,13 @@ private fun DemoChip() {
 }
 
 @Composable
-private fun WidgetCard(widget: BoardWidget, badge: String? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun WidgetCard(
+    widget: BoardWidget,
+    badge: String? = null,
+    size: String? = null,
+    onSize: ((String) -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
     OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(
             Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
@@ -261,6 +259,38 @@ private fun WidgetCard(widget: BoardWidget, badge: String? = null, content: @Com
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             content()
+            if (size != null && onSize != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Размер", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    listOf("S", "M", "L").forEach { option ->
+                        Surface(
+                            onClick = { onSize(option) },
+                            shape = MaterialTheme.shapes.small,
+                            color = if (option == size) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (option == size) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Text(
+                                option,
+                                Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (option == size) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -269,13 +299,14 @@ private fun WidgetCard(widget: BoardWidget, badge: String? = null, content: @Com
 private fun TodayWidget(
     widget: BoardWidget,
     size: String,
-    readAcademic: suspend (AcademicResource) -> AcademicState
+    readAcademic: suspend (AcademicResource) -> AcademicState,
+    onSize: (String) -> Unit
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<AcademicState>(AcademicState.Loading) }
     LaunchedEffect(attempt) { state = readAcademic(AcademicResource.SCHEDULE) }
     val source = (state as? AcademicState.Schedule)?.source
-    WidgetCard(widget, badge = if (source == "mock") "демо" else null) {
+    WidgetCard(widget, badge = if (source == "mock") "демо" else null, size = size, onSize = onSize) {
         when (val current = state) {
             AcademicState.Loading -> Text("Загружаем…", color = MaterialTheme.colorScheme.onSurfaceVariant)
             AcademicState.SignInRequired -> Unit
@@ -307,8 +338,8 @@ private fun TodayWidget(
 }
 
 @Composable
-private fun DeadlinesWidget(widget: BoardWidget, size: String) {
-    WidgetCard(widget) {
+private fun DeadlinesWidget(widget: BoardWidget, size: String, onSize: (String) -> Unit) {
+    WidgetCard(widget, size = size, onSize = onSize) {
         SiteDemoData.deadlines.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.deadlines.size })
             .forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -322,8 +353,8 @@ private fun DeadlinesWidget(widget: BoardWidget, size: String) {
 }
 
 @Composable
-private fun InboxWidget(widget: BoardWidget, size: String) {
-    WidgetCard(widget) {
+private fun InboxWidget(widget: BoardWidget, size: String, onSize: (String) -> Unit) {
+    WidgetCard(widget, size = size, onSize = onSize) {
         SiteDemoData.inbox.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.inbox.size })
             .forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -367,13 +398,14 @@ private fun InboxWidget(widget: BoardWidget, size: String) {
 private fun MarksWidget(
     widget: BoardWidget,
     size: String,
-    readAcademic: suspend (AcademicResource) -> AcademicState
+    readAcademic: suspend (AcademicResource) -> AcademicState,
+    onSize: (String) -> Unit
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<AcademicState>(AcademicState.Loading) }
     LaunchedEffect(attempt) { state = readAcademic(AcademicResource.GRADES) }
     val source = (state as? AcademicState.Grades)?.source
-    WidgetCard(widget, badge = if (source == "mock") "демо" else null) {
+    WidgetCard(widget, badge = if (source == "mock") "демо" else null, size = size, onSize = onSize) {
         when (val current = state) {
             AcademicState.Loading -> Text("Загружаем…", color = MaterialTheme.colorScheme.onSurfaceVariant)
             AcademicState.SignInRequired -> Unit
@@ -435,8 +467,8 @@ private fun todayWeekday(): String {
 }
 
 @Composable
-private fun RequestsWidget(widget: BoardWidget, size: String) {
-    WidgetCard(widget) {
+private fun RequestsWidget(widget: BoardWidget, size: String, onSize: (String) -> Unit) {
+    WidgetCard(widget, size = size, onSize = onSize) {
         SiteDemoData.requests.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.requests.size })
             .forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

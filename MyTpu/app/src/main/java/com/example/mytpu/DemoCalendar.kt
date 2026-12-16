@@ -49,7 +49,10 @@ internal class DemoCalendar(
                 ensureActive()
                 val offer = response.body()
                 when {
-                    expired -> onExpired()
+                    expired -> {
+                        onExpired()
+                        availability = CalendarAvailability.Failed
+                    }
                     response.code() == 404 -> availability = CalendarAvailability.Hidden
                     offer != null && !offer.demoGroup.isNullOrBlank() -> {
                         DataCache.put("calendar:availability", offer)
@@ -80,7 +83,10 @@ internal class DemoCalendar(
                 ensureActive()
                 val calendar = response.body()
                 when {
-                    expired -> onExpired()
+                    expired -> {
+                        onExpired()
+                        fail(pending)
+                    }
                     response.code() == 504 -> fail(pending, R.string.schedule_timeout)
                     response.code() == 429 -> fail(pending, R.string.schedule_rate_limit)
                     calendar == null || calendar.source != "demo" || calendar.group != group -> fail(pending)
