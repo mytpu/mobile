@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +25,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -42,6 +47,7 @@ internal fun CalendarScreen(state: CalendarState, onSelect: (String, String?) ->
     val previous = date?.let { CalendarDates.shift(it, -7) }
     val next = date?.let { CalendarDates.shift(it, 7) }
     val monday = date?.let(CalendarDates::monday)
+    var pickDate by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
     Column(
@@ -67,6 +73,9 @@ internal fun CalendarScreen(state: CalendarState, onSelect: (String, String?) ->
                 label = { Text(stringResource(R.string.calendar_day)) })
             FilterChip(selected = state.query.view == "week", onClick = { onSelect("week", date) },
                 label = { Text(stringResource(R.string.calendar_week)) })
+            TextButton(onClick = { pickDate = true }, enabled = state.result != null) {
+                Text("Выбрать дату")
+            }
         }
         if (monday != null) CalendarDayPicker(monday, date) { onSelect("day", it) }
         when {
@@ -79,6 +88,36 @@ internal fun CalendarScreen(state: CalendarState, onSelect: (String, String?) ->
             }
             else -> state.result?.days?.forEach { day -> DayCard(day) }
         }
+    }
+    if (pickDate) {
+        val minDate = state.result?.minDate
+        val maxDate = state.result?.maxDate
+        val days = if (minDate != null && maxDate != null) {
+            generateSequence(minDate) { current ->
+                CalendarDates.shift(current, 1).takeIf { it <= maxDate }
+            }.take(180).toList()
+        } else emptyList()
+        AlertDialog(
+            onDismissRequest = { pickDate = false },
+            title = { Text("Дата") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    days.forEach { day ->
+                        TextButton(onClick = {
+                            pickDate = false
+                            onSelect("day", day)
+                        }) {
+                            Text(
+                                CalendarDates.label(day) + if (day == date) " · выбрано" else "",
+                                color = if (day == date) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickDate = false }) { Text("Закрыть") } }
+        )
     }
 }
 
