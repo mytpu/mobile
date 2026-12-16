@@ -56,5 +56,17 @@ internal fun buildingIdFromRoom(room: String?, building: String? = null): String
     Regex("\\((\\d{1,2}[абвabv]?)\\)").find(text)?.let { match ->
         buildingIdOfNumber(match.groupValues[1])?.let { return it }
     }
+    // «201/3» в расписании ТПУ — аудитория 201 в корпусе 3.
+    Regex("(?:^|\\s)\\d{2,4}[а-яёa-z]?\\s*/\\s*(\\d{1,2}[абвabv]?)(?=$|[\\s,)])", RegexOption.IGNORE_CASE)
+        .find(text)?.let { match ->
+            buildingIdOfNumber(match.groupValues[1])?.let { return it }
+        }
+    // Частые аудитории демо-расписания сайта.
+    val demo: Map<String, String> = mapOf(
+        "403" to "10", "218" to "9", "112" to "10", "301" to "8",
+        "201" to "10", "405" to "10", "214" to "8", "302" to "8",
+        "а-2" to "9", "л-4" to "9"
+    )
+    demo[text.lowercase()]?.let { return buildingIdOfNumber(it) }
     return null
 }
