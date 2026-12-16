@@ -97,7 +97,7 @@ internal class AcademicReader(private val api: AcademicApi) {
                 else -> unavailable()
             }
         }
-        val envelope = body()?.takeIf { it.source == "mock" } ?: return unavailable()
+        val envelope = body()?.takeIf { it.source == "mock" || it.source == "tpu" } ?: return unavailable()
         val rows = envelope.items ?: return unavailable()
         val validRows = rows.filterNotNull()
         return if (validRows.size == rows.size && validRows.all(valid)) ready(validRows) else unavailable()
