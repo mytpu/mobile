@@ -51,16 +51,18 @@ internal class DemoCalendar(
                 when {
                     expired -> onExpired()
                     response.code() == 404 -> availability = CalendarAvailability.Hidden
-                    offer != null && !offer.demoGroup.isNullOrBlank() ->
+                    offer != null && !offer.demoGroup.isNullOrBlank() -> {
+                        DataCache.put("calendar:availability", offer)
                         availability = CalendarAvailability.Enabled(offer.demoGroup)
-                    else -> availability = CalendarAvailability.Failed
+                    }
+                    else -> availability = cachedAvailability() ?: CalendarAvailability.Failed
                 }
             } catch (_: IOException) {
                 ensureActive()
-                availability = CalendarAvailability.Failed
+                availability = cachedAvailability() ?: CalendarAvailability.Failed
             } catch (_: JsonParseException) {
                 ensureActive()
-                availability = CalendarAvailability.Failed
+                availability = cachedAvailability() ?: CalendarAvailability.Failed
             }
         }
     }
@@ -82,7 +84,10 @@ internal class DemoCalendar(
                     response.code() == 504 -> fail(pending, R.string.schedule_timeout)
                     response.code() == 429 -> fail(pending, R.string.schedule_rate_limit)
                     calendar == null || calendar.source != "demo" || calendar.group != group -> fail(pending)
-                    else -> state = CalendarState(query, calendar, loading = false)
+                    else -> {
+                        DataCache.put(calendarKey(query), calendar)
+                        state = CalendarState(query, calendar, loading = false)
+                    }
                 }
             } catch (_: IOException) {
                 ensureActive()
@@ -106,8 +111,21 @@ internal class DemoCalendar(
     }
 
     private fun fail(pending: CalendarState, message: Int = R.string.calendar_error) {
-        state = pending.copy(loading = false, error = message)
+        val cached = DataCache.get<CalendarResult>(calendarKey(pending.query), CalendarResult::class.java)
+        state = if (cached != null && cached.source == "demo" && cached.group == pending.query.group) {
+            CalendarState(pending.query, cached, loading = false, error = null)
+        } else {
+            pending.copy(loading = false, error = message)
+        }
     }
+
+    private fun cachedAvailability(): CalendarAvailability? =
+        DataCache.get<DemoGroup>("calendar:availability", DemoGroup::class.java)
+            ?.demoGroup?.takeIf { it.isNotBlank() }
+            ?.let { CalendarAvailability.Enabled(it) }
+
+    private fun calendarKey(query: CalendarQuery): String =
+        "calendar:${query.group}:${query.view}:${query.date.orEmpty()}"
 
     private fun sessionExpired(response: Response<*>): Boolean = response.errorBody()?.use { body ->
         if (response.code() != 401) return@use false

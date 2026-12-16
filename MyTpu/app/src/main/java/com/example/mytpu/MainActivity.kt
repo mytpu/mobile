@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DataCache.init(applicationContext)
         enableEdgeToEdge()
         acceptReturn(intent)
         val preferences = getSharedPreferences("appearance", MODE_PRIVATE)

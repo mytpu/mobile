@@ -45,7 +45,10 @@ internal class ScheduleSearch(
                     response.code() == 504 -> fail(query, R.string.schedule_timeout)
                     response.code() == 429 -> fail(query, R.string.schedule_rate_limit)
                     results == null -> fail(query)
-                    else -> state = ScheduleState.Ready(results)
+                    else -> {
+                        DataCache.put("schedule:$query", results)
+                        state = ScheduleState.Ready(results)
+                    }
                 }
             } catch (_: IOException) {
                 ensureActive()
@@ -63,6 +66,7 @@ internal class ScheduleSearch(
     }
 
     private fun fail(query: String, message: Int = R.string.schedule_error) {
-        state = ScheduleState.Error(message, query)
+        val cached = DataCache.get<ScheduleResults>("schedule:$query", ScheduleResults::class.java)
+        state = if (cached != null) ScheduleState.Ready(cached) else ScheduleState.Error(message, query)
     }
 }

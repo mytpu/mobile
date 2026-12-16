@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,7 +71,36 @@ class AuthViewModel : ViewModel() {
         val result = academic.read(resource, current)
         if (token != current || isLoggingOut) return AcademicState.SignInRequired
         if (result == AcademicState.SignInRequired) clearSession(R.string.auth_expired)
-        return result
+        return when (result) {
+            is AcademicState.Schedule -> {
+                DataCache.put(academicKey(resource), result.rows)
+                result
+            }
+            is AcademicState.Attendance -> {
+                DataCache.put(academicKey(resource), result.rows)
+                result
+            }
+            is AcademicState.Grades -> {
+                DataCache.put(academicKey(resource), result.rows)
+                result
+            }
+            is AcademicState.Failure -> cachedAcademic(resource) ?: result
+            else -> result
+        }
+    }
+
+    private fun academicKey(resource: AcademicResource) = "academic:${resource.name}"
+
+    private fun cachedAcademic(resource: AcademicResource): AcademicState? = when (resource) {
+        AcademicResource.SCHEDULE -> DataCache.get<List<AcademicLesson>>(
+            academicKey(resource), object : TypeToken<List<AcademicLesson>>() {}.type
+        )?.let { AcademicState.Schedule(it) }
+        AcademicResource.ATTENDANCE -> DataCache.get<List<AttendanceRecord>>(
+            academicKey(resource), object : TypeToken<List<AttendanceRecord>>() {}.type
+        )?.let { AcademicState.Attendance(it) }
+        AcademicResource.GRADES -> DataCache.get<List<AcademicGrade>>(
+            academicKey(resource), object : TypeToken<List<AcademicGrade>>() {}.type
+        )?.let { AcademicState.Grades(it) }
     }
 
     fun searchSchedule(query: String) {
@@ -84,6 +114,7 @@ class AuthViewModel : ViewModel() {
     }
 
     fun loginUrl(): Uri {
+        DataCache.clear()
         val random = ByteArray(32).also(SecureRandom()::nextBytes)
         val key = encode(random)
         verifier = key
@@ -271,6 +302,7 @@ class AuthViewModel : ViewModel() {
 
     private fun clearSession(error: Int? = null) {
         token = null
+        DataCache.clear()
         schedule.reset()
         calendar.reset()
         newConversation()
