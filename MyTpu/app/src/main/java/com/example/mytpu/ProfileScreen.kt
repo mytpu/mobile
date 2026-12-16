@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -22,6 +23,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -43,6 +48,7 @@ internal fun ProfileScreen(
     onLogout: () -> Unit,
     onBack: () -> Unit
 ) {
+    var confirmExit by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
         verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
@@ -126,10 +132,27 @@ internal fun ProfileScreen(
                 }
             }
         }
-        OutlinedButton(onClick = onLogout, enabled = !loggingOut, modifier = Modifier.fillMaxWidth()) {
+        Text("Сессия", style = MaterialTheme.typography.titleMedium)
+        OutlinedButton(onClick = { confirmExit = true }, enabled = !loggingOut, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.auth_logout))
         }
         if (logoutError) Text(stringResource(R.string.auth_logout_error), color = MaterialTheme.colorScheme.error)
+    }
+    if (confirmExit) {
+        AlertDialog(
+            onDismissRequest = { if (!loggingOut) confirmExit = false },
+            title = { Text("Выход") },
+            text = { Text("Завершить текущую сессию?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmExit = false
+                    onLogout()
+                }, enabled = !loggingOut) { Text("Выйти") }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!loggingOut) confirmExit = false }) { Text("Отмена") }
+            }
+        )
     }
 }
 
