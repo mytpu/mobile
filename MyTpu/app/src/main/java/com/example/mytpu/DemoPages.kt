@@ -27,7 +27,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,7 +55,13 @@ private val BOARD_WIDGETS = listOf(
 )
 
 @Composable
-internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistant: () -> Unit, onAcademic: () -> Unit) {
+internal fun HomeScreen(
+    profile: UserProfile,
+    onSchedule: () -> Unit,
+    onAssistant: () -> Unit,
+    onAcademic: () -> Unit,
+    readAcademic: suspend (AcademicResource) -> AcademicState
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("board", Context.MODE_PRIVATE) }
     var hidden by remember { mutableStateOf(prefs.getStringSet("hidden", emptySet()) ?: emptySet()) }
@@ -145,10 +153,10 @@ internal fun HomeScreen(profile: UserProfile, onSchedule: () -> Unit, onAssistan
             visible.forEach { widget ->
                 val size = sizes[widget.id] ?: defaultSize(widget.id)
                 when (widget.id) {
-                    "today" -> TodayWidget(widget, size)
+                    "today" -> TodayWidget(widget, size, readAcademic)
                     "deadlines" -> DeadlinesWidget(widget, size)
                     "inbox" -> InboxWidget(widget, size)
-                    "marks" -> MarksWidget(widget, size)
+                    "marks" -> MarksWidget(widget, size, readAcademic)
                     "requests" -> RequestsWidget(widget, size)
                 }
             }
@@ -239,11 +247,22 @@ private fun DemoChip() {
 }
 
 @Composable
-private fun WidgetCard(widget: BoardWidget, content: @Composable ColumnScope.() -> Unit) {
+private fun WidgetCard(widget: BoardWidget, badge: String? = null, content: @Composable ColumnScope.() -> Unit) {
     OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(DemoSpacing.page), verticalArrangement = Arrangement.spacedBy(DemoSpacing.small)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(widget.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (badge != null) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        Text(badge, Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 Text(widget.service, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -253,29 +272,44 @@ private fun WidgetCard(widget: BoardWidget, content: @Composable ColumnScope.() 
 }
 
 @Composable
-private fun TodayWidget(widget: BoardWidget, size: String) {
-    val pairs = remember { SiteDemoData.todayPairs() }
-    WidgetCard(widget) {
-        if (pairs.isEmpty()) {
-            Text("Пар нет", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            pairs.take(when (size) { "S" -> 2; "M" -> 4; else -> pairs.size }).forEach { pair ->
-                Column {
-                    Row {
-                        Text("${pair.start} – ${pair.end}", style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(96.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(pair.subject, style = MaterialTheme.typography.titleSmall)
-                            val teacher = pair.teacher?.let { " · $it" } ?: ""
-                            Text("${pair.kind} · ауд. ${pair.room} · корп. ${pair.building}$teacher",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun TodayWidget(
+    widget: BoardWidget,
+    size: String,
+    readAcademic: suspend (AcademicResource) -> AcademicState
+) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var state by remember { mutableStateOf<AcademicState>(AcademicState.Loading) }
+    LaunchedEffect(attempt) { state = readAcademic(AcademicResource.SCHEDULE) }
+    val source = (state as? AcademicState.Schedule)?.source
+    WidgetCard(widget, badge = if (source == "mock") "демо" else null) {
+        when (val current = state) {
+            AcademicState.Loading -> Text("Загружаем…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AcademicState.SignInRequired -> Unit
+            is AcademicState.Failure -> AcademicFailure(current) { attempt++ }
+            is AcademicState.Schedule -> {
+                val weekday = todayWeekday()
+                val rows = current.rows.filter { it.dayOfWeek == weekday }.sortedBy { it.start ?: "" }
+                if (rows.isEmpty()) {
+                    Text("Сегодня пар нет", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    rows.take(when (size) { "S" -> 2; "M" -> 4; else -> 6 }).forEach { lesson ->
+                        Row {
+                            Text("${lesson.start.orEmpty()} – ${lesson.end.orEmpty()}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(96.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(lesson.subject.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                                val room = lesson.room?.let { " · ауд. $it" } ?: ""
+                                Text("пара$room", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
+            else -> Unit
         }
     }
 }
@@ -338,25 +372,73 @@ private fun InboxWidget(widget: BoardWidget, size: String) {
 }
 
 @Composable
-private fun MarksWidget(widget: BoardWidget, size: String) {
-    WidgetCard(widget) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("4,6", style = MaterialTheme.typography.headlineMedium)
-            Text("средний балл", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 3.dp))
-        }
-        SiteDemoData.marks.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.marks.size }).forEach { mark ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(mark.subject, style = MaterialTheme.typography.titleSmall)
-                    Text("${mark.form} · ${mark.whenText}", style = MaterialTheme.typography.bodySmall,
+private fun MarksWidget(
+    widget: BoardWidget,
+    size: String,
+    readAcademic: suspend (AcademicResource) -> AcademicState
+) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var state by remember { mutableStateOf<AcademicState>(AcademicState.Loading) }
+    LaunchedEffect(attempt) { state = readAcademic(AcademicResource.GRADES) }
+    val source = (state as? AcademicState.Grades)?.source
+    WidgetCard(widget, badge = if (source == "mock") "демо" else null) {
+        when (val current = state) {
+            AcademicState.Loading -> Text("Загружаем…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AcademicState.SignInRequired -> Unit
+            is AcademicState.Failure -> AcademicFailure(current) { attempt++ }
+            is AcademicState.Grades -> {
+                val rows = current.rows
+                if (rows.isEmpty()) {
+                    Text("Оценок пока нет", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val percent = rows.mapNotNull { row ->
+                        val max = row.maxScore
+                        val score = row.score
+                        if (max != null && max > 0 && score != null) score * 100 / max else null
+                    }
+                    val average = if (percent.isEmpty()) 0 else percent.sum() / percent.size
+                    Text("$average%", style = MaterialTheme.typography.headlineMedium)
+                    Text("средний результат", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    rows.take(when (size) { "S" -> 1; "M" -> 3; else -> 6 }).forEach { row ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(row.subject.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                                Text("${row.score ?: "—"} / ${row.maxScore ?: "—"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("${row.score ?: "—"}", style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                 }
-                Text(mark.value.toString(), style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary)
             }
+            else -> Unit
         }
+    }
+}
+
+@Composable
+private fun AcademicFailure(failure: AcademicState.Failure, onRetry: () -> Unit) {
+    Text(stringResource(failure.message), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error)
+    if (failure.retry) {
+        TextButton(onClick = onRetry) { Text("Повторить") }
+    }
+}
+
+private fun todayWeekday(): String {
+    val day = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+    return when (day) {
+        Calendar.MONDAY -> "MONDAY"
+        Calendar.TUESDAY -> "TUESDAY"
+        Calendar.WEDNESDAY -> "WEDNESDAY"
+        Calendar.THURSDAY -> "THURSDAY"
+        Calendar.FRIDAY -> "FRIDAY"
+        Calendar.SATURDAY -> "SATURDAY"
+        else -> "SUNDAY"
     }
 }
 
