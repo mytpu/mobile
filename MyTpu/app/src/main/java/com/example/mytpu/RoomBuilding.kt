@@ -1,5 +1,57 @@
 package com.example.mytpu
 
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+
+internal fun buildingById(id: String?): CampusBuilding3D? =
+    id?.let { key -> CAMPUS_BUILDINGS_3D.firstOrNull { it.id == key } }
+
+/** «403» или «403-10» → 4-й этаж. Буквенные аудитории этажа не называют. */
+internal fun floorOf(room: String?): Int? {
+    val match = Regex("^(\\d)\\d{2,3}(?=$|[\\s\\-/(,])").find(room?.trim().orEmpty()) ?: return null
+    val floor = match.groupValues[1].toIntOrNull() ?: return null
+    return floor.takeIf { it > 0 }
+}
+
+internal data class MapLinks(val tgis: String, val yandex: String)
+
+/** Ссылки наружу как на сайте: 2ГИС ищет адрес, Яндекс Карты строят маршрут до корпуса. */
+internal fun mapLinks(id: String?): MapLinks? {
+    val building = buildingById(id) ?: return null
+    val target = if (building.address.isNotBlank()) "Томск, ${building.address}"
+    else "${building.title}, ТПУ, Томск"
+    val encoded = URLEncoder.encode(target, StandardCharsets.UTF_8.toString())
+    return MapLinks(
+        tgis = "https://2gis.ru/tomsk/search/$encoded",
+        yandex = if (building.address.isNotBlank()) {
+            "https://yandex.ru/maps/?rtext=~$encoded&rtt=pd"
+        } else {
+            "https://yandex.ru/maps/?text=$encoded"
+        }
+    )
+}
+
+/** Пеший маршрут между двумя корпусами: по координатам, а без них — по подтверждённым адресам. */
+internal fun routeBetween(fromId: String?, toId: String?): String? {
+    val from = buildingById(fromId) ?: return null
+    val to = buildingById(toId) ?: return null
+    if (from.lat != null && from.lon != null && to.lat != null && to.lon != null) {
+        return "https://yandex.ru/maps/?rtext=${from.lat}%2C${from.lon}~${to.lat}%2C${to.lon}&rtt=pd"
+    }
+    if (from.address.isBlank() || to.address.isBlank()) return null
+    val a = URLEncoder.encode("Томск, ${from.address}", StandardCharsets.UTF_8.toString())
+    val b = URLEncoder.encode("Томск, ${to.address}", StandardCharsets.UTF_8.toString())
+    return "https://yandex.ru/maps/?rtext=$a~$b&rtt=pd"
+}
+
+/** Пеший маршрут в 2ГИС: точки задаются координатами «долгота,широта» через «|». */
+internal fun twoGisRouteBetween(fromId: String?, toId: String?): String? {
+    val from = buildingById(fromId) ?: return null
+    val to = buildingById(toId) ?: return null
+    if (from.lat == null || from.lon == null || to.lat == null || to.lon == null) return null
+    return "https://2gis.ru/tomsk/directions/points/${from.lon},${from.lat}%7C${to.lon},${to.lat}"
+}
+
 private val NAMED_ROOMS = listOf(
     Regex("(?:^|[\\s,(\\-/])(?:гл(?:авн(?:ый|ом|ого))?\\.?\\s*корп(?:ус[ае]?|\\.)?|гл\\.?\\s*к\\.?|гк)(?=$|[\\s,)./])", RegexOption.IGNORE_CASE) to "bldg_main",
     Regex("(?:^|[\\s,(\\-/])(?:кц|кибер(?:центр[ае]?)?)(?=$|[\\s,)./])", RegexOption.IGNORE_CASE) to "bldg_cyber",

@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DataCache.init(applicationContext)
+        SessionStore.init(applicationContext)
         enableEdgeToEdge()
         acceptReturn(intent)
         val preferences = getSharedPreferences("appearance", MODE_PRIVATE)
@@ -47,27 +48,29 @@ class MainActivity : ComponentActivity() {
             }
             MyTpuTheme(theme) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                    Box(Modifier.fillMaxSize().imePadding()) {
                         var loginUrl by remember { mutableStateOf<String?>(null) }
                         when (val state = viewModel.uiState) {
                             UiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                             is UiState.SignIn -> {
-                                val url = loginUrl
-                                if (url == null) {
-                                    LoginScreen(state.error) { loginUrl = viewModel.loginUrl().toString() }
-                                } else {
-                                    LoginWebView(
-                                        url = url,
-                                        onReturn = { result ->
-                                            loginUrl = null
-                                            viewModel.finishLogin(result)
-                                        },
-                                        onClose = { loginUrl = null },
-                                        onError = {
-                                            loginUrl = null
-                                            viewModel.browserUnavailable()
-                                        }
-                                    )
+                                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                                    val url = loginUrl
+                                    if (url == null) {
+                                        LoginScreen(state.error) { loginUrl = viewModel.loginUrl().toString() }
+                                    } else {
+                                        LoginWebView(
+                                            url = url,
+                                            onReturn = { result ->
+                                                loginUrl = null
+                                                viewModel.finishLogin(result)
+                                            },
+                                            onClose = { loginUrl = null },
+                                            onError = {
+                                                loginUrl = null
+                                                viewModel.browserUnavailable()
+                                            }
+                                        )
+                                    }
                                 }
                             }
                             is UiState.SignedIn -> DemoShell(state.profile, viewModel, theme, {

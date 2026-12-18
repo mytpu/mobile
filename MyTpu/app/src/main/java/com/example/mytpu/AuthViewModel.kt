@@ -53,6 +53,35 @@ class AuthViewModel : ViewModel() {
     internal val calendarAvailability: CalendarAvailability get() = calendar.availability
     internal val calendarState: CalendarState? get() = calendar.state
 
+    init {
+        val stored = SessionStore.load()
+        if (stored != null) {
+            token = stored.token
+            uiState = UiState.SignedIn(stored.profile)
+            verifyStoredSession(stored.token)
+        }
+    }
+
+    /** Сессия из хранилища сразу открывает приложение; сервер лишь подтверждает её, пока есть сеть. */
+    private fun verifyStoredSession(current: String) {
+        viewModelScope.launch {
+            try {
+                val response = ApiClient.auth.me("Bearer $current")
+                response.errorBody()?.close()
+                if (token != current || isLoggingOut) return@launch
+                when {
+                    response.isSuccessful -> response.body()?.takeIf { it.id.isNotBlank() }?.let { profile ->
+                        SessionStore.save(current, profile)
+                        if (uiState is UiState.SignedIn) uiState = UiState.SignedIn(profile)
+                    }
+                    response.code() == 401 -> clearSession(R.string.auth_expired)
+                }
+            } catch (_: IOException) {
+                // Без сети остаёмся в сохранённой сессии и работаем с кэшем.
+            }
+        }
+    }
+
     internal fun discoverCalendar() {
         val current = token ?: return
         if (!isLoggingOut) calendar.discover(current)
@@ -65,42 +94,50 @@ class AuthViewModel : ViewModel() {
 
     internal fun closeCalendar() = calendar.close()
 
-    internal suspend fun readAcademic(resource: AcademicResource): AcademicState {
+    internal suspend fun readAcademic(resource: AcademicResource, date: String? = null): AcademicState {
         val current = token ?: return AcademicState.SignInRequired
         if (isLoggingOut) return AcademicState.SignInRequired
-        val result = academic.read(resource, current)
+        val week = if (resource == AcademicResource.SCHEDULE) {
+            date?.let(::mondayIso) ?: weekMondayIso()
+        } else null
+        val result = academic.read(resource, current, week)
         if (token != current || isLoggingOut) return AcademicState.SignInRequired
         return when (result) {
             is AcademicState.Schedule -> {
-                DataCache.put(academicKey(resource), result.rows)
-                result
-            }
-            is AcademicState.Attendance -> {
-                DataCache.put(academicKey(resource), result.rows)
+                DataCache.put(academicKey(resource, week), result.rows)
                 result
             }
             is AcademicState.Grades -> {
-                DataCache.put(academicKey(resource), result.rows)
+                DataCache.put(academicKey(resource, week), result.rows)
                 result
             }
-            is AcademicState.Failure -> cachedAcademic(resource) ?: result
+            is AcademicState.Absences -> {
+                DataCache.put(academicKey(resource, week), result.rows)
+                result
+            }
+            AcademicState.SignInRequired -> {
+                clearSession(R.string.auth_expired)
+                result
+            }
+            is AcademicState.Failure -> cachedAcademic(resource, week) ?: result
             else -> result
         }
     }
 
-    /** v2 — с полями teacher/building/kind; старые записи кэша без них не смешиваем. */
-    private fun academicKey(resource: AcademicResource) = "academic:v2:${resource.name}"
+    /** v3 — с полями teacher/building/kind и посещениями; старые записи кэша не смешиваем. */
+    private fun academicKey(resource: AcademicResource, week: String?) =
+        "academic:v3:${resource.name}" + (if (week != null) ":$week" else "")
 
-    private fun cachedAcademic(resource: AcademicResource): AcademicState? = when (resource) {
+    private fun cachedAcademic(resource: AcademicResource, week: String?): AcademicState? = when (resource) {
         AcademicResource.SCHEDULE -> DataCache.get<List<AcademicLesson>>(
-            academicKey(resource), object : TypeToken<List<AcademicLesson>>() {}.type
+            academicKey(resource, week), object : TypeToken<List<AcademicLesson>>() {}.type
         )?.let { AcademicState.Schedule(it) }
-        AcademicResource.ATTENDANCE -> DataCache.get<List<AttendanceRecord>>(
-            academicKey(resource), object : TypeToken<List<AttendanceRecord>>() {}.type
-        )?.let { AcademicState.Attendance(it) }
         AcademicResource.GRADES -> DataCache.get<List<AcademicGrade>>(
-            academicKey(resource), object : TypeToken<List<AcademicGrade>>() {}.type
+            academicKey(resource, week), object : TypeToken<List<AcademicGrade>>() {}.type
         )?.let { AcademicState.Grades(it) }
+        AcademicResource.ABSENCES -> DataCache.get<List<AcademicAbsence>>(
+            academicKey(resource, week), object : TypeToken<List<AcademicAbsence>>() {}.type
+        )?.let { AcademicState.Absences(it) }
     }
 
     fun searchSchedule(query: String) {
@@ -155,6 +192,7 @@ class AuthViewModel : ViewModel() {
                 uiState = UiState.SignIn(R.string.auth_login_error)
             } else {
                 token = session.token
+                SessionStore.save(session.token, session.profile)
                 uiState = UiState.SignedIn(session.profile)
             }
         }
@@ -305,6 +343,7 @@ class AuthViewModel : ViewModel() {
 
     private fun clearSession(error: Int? = null) {
         token = null
+        SessionStore.clear()
         DataCache.clear()
         schedule.reset()
         calendar.reset()

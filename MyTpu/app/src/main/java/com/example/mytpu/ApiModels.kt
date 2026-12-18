@@ -1,6 +1,11 @@
 package com.example.mytpu
 
-data class UserProfile(val id: String, val name: String, val email: String)
+data class UserProfile(
+    val id: String,
+    val name: String,
+    val email: String,
+    val photo: String? = null
+)
 
 class MobileExchange(val code: String, val verifier: String)
 class MobileSession(val token: String, val profile: UserProfile)

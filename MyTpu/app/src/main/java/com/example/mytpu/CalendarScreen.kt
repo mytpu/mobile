@@ -51,7 +51,8 @@ internal fun CalendarScreen(state: CalendarState, onSelect: (String, String?) ->
 
     BackHandler(onBack = onBack)
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page)
+            .padding(bottom = 72.dp),
         verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
     ) {
         TextButton(onClick = onBack) { Text(stringResource(R.string.calendar_close)) }

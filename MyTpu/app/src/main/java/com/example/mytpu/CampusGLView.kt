@@ -33,6 +33,7 @@ import kotlin.math.sqrt
 internal class CampusGLView(context: Context) : GLSurfaceView(context) {
     private val renderer = CampusGLRenderer(context.assets) { requestRender() }
     var onPick: ((String?) -> Unit)? = null
+    var onLongPick: ((String?) -> Unit)? = null
 
     private val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -55,6 +56,10 @@ internal class CampusGLView(context: Context) : GLSurfaceView(context) {
             post { onPick?.invoke(id) }
             return true
         }
+        override fun onLongPress(e: MotionEvent) {
+            val id = renderer.pick(e.x, e.y)
+            post { onLongPick?.invoke(id) }
+        }
     })
 
     init {
@@ -72,6 +77,12 @@ internal class CampusGLView(context: Context) : GLSurfaceView(context) {
 
     fun setSelected(id: String?) {
         renderer.setSelected(id)
+        requestRender()
+    }
+
+    /** Дуга маршрута между корпусами; null/null или неизвестный корпус — дуги нет. */
+    fun setRoute(from: String?, to: String?) {
+        renderer.setRoute(from, to)
         requestRender()
     }
 
@@ -125,6 +136,7 @@ private class CampusGLRenderer(
 ) : GLSurfaceView.Renderer {
     @Volatile var dark = true
     @Volatile var selectedId: String? = null
+    @Volatile private var routeArray: FloatArray? = null
 
     private var width = 1
     private var height = 1
@@ -163,6 +175,13 @@ private class CampusGLRenderer(
     private var vertexBuffer = 0
     private var indexBuffer = 0
     private var groundBuffer = 0
+    private var routeBuffer = 0
+    private var uploadedRoute: FloatArray? = null
+
+    private var routeProgram = 0
+    private var routePosition = 0
+    private var routeMvp = 0
+    private var routeColor = 0
 
     private var vertices: FloatArray = FloatArray(0)
     private var indices: ShortArray = ShortArray(0)
@@ -188,12 +207,19 @@ private class CampusGLRenderer(
         uLightDir = GLES20.glGetUniformLocation(program, "uLightDir")
         uHemi = GLES20.glGetUniformLocation(program, "uHemi")
         uSun = GLES20.glGetUniformLocation(program, "uSun")
+        routeProgram = createProgram(ROUTE_VERTEX_SHADER, ROUTE_FRAGMENT_SHADER)
+        routePosition = GLES20.glGetAttribLocation(routeProgram, "aPosition")
+        routeMvp = GLES20.glGetUniformLocation(routeProgram, "uMvp")
+        routeColor = GLES20.glGetUniformLocation(routeProgram, "uColor")
         loadMesh()
-        val ids = IntArray(3)
+        val ids = IntArray(4)
         GLES20.glGenBuffers(3, ids, 0)
         vertexBuffer = ids[0]
         indexBuffer = ids[1]
         groundBuffer = ids[2]
+        GLES20.glGenBuffers(1, ids, 3)
+        routeBuffer = ids[3]
+        uploadedRoute = null
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vertexBuffer)
         GLES20.glBufferData(
@@ -256,7 +282,42 @@ private class CampusGLRenderer(
                 draw.startIndex * 2
             )
         }
+        drawRoute()
         if (keepFlying) requestFrame()
+    }
+
+    /** Линия маршрута в экранном пространстве GL: цвет как ACCENT на сайте, прозрачность 0.85. */
+    private fun drawRoute() {
+        val route = routeArray ?: return
+        if (route !== uploadedRoute) {
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, routeBuffer)
+            GLES20.glBufferData(
+                GLES20.GL_ARRAY_BUFFER, route.size * 4,
+                floatBuffer(route), GLES20.GL_DYNAMIC_DRAW
+            )
+            uploadedRoute = route
+        }
+        val accent = if (dark) ROUTE_ACCENT_DARK else ROUTE_ACCENT_LIGHT
+        GLES20.glUseProgram(routeProgram)
+        GLES20.glUniformMatrix4fv(routeMvp, 1, false, mvp, 0)
+        GLES20.glUniform4f(
+            routeColor,
+            accent[0] / 255f, accent[1] / 255f, accent[2] / 255f, 0.85f
+        )
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, routeBuffer)
+        GLES20.glEnableVertexAttribArray(routePosition)
+        GLES20.glVertexAttribPointer(routePosition, 3, GLES20.GL_FLOAT, false, 12, 0)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glLineWidth(3f)
+        GLES20.glDrawArrays(GLES20.GL_LINE_STRIP, 0, route.size / 3)
+        GLES20.glLineWidth(1f)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDisableVertexAttribArray(routePosition)
+    }
+
+    fun setRoute(from: String?, to: String?) {
+        routeArray = routePoints(from, to)
     }
 
     fun orbit(dx: Float, dy: Float) {
@@ -514,6 +575,8 @@ private class CampusGLRenderer(
         private val SKY_DARK = floatArrayOf(11f, 11f, 13f)
         private val GROUND_LIGHT = floatArrayOf(233f, 238f, 235f)
         private val GROUND_DARK = floatArrayOf(18f, 18f, 20f)
+        private val ROUTE_ACCENT_LIGHT = floatArrayOf(0f, 122f, 55f)
+        private val ROUTE_ACCENT_DARK = floatArrayOf(47f, 203f, 83f)
 
         private val GROUND = floatArrayOf(
             -1700f, -0.5f, -1700f, 0f, 1f, 0f,
@@ -548,6 +611,22 @@ private class CampusGLRenderer(
                 float sun = max(dot(n, normalize(uLightDir)), 0.0);
                 vec3 lit = uColor * (uHemi * hemiMix + uSun * sun) * 0.3183;
                 gl_FragColor = vec4(pow(clamp(lit, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+            }
+        """.trimIndent()
+
+        private val ROUTE_VERTEX_SHADER = """
+            uniform mat4 uMvp;
+            attribute vec3 aPosition;
+            void main() {
+                gl_Position = uMvp * vec4(aPosition, 1.0);
+            }
+        """.trimIndent()
+
+        private val ROUTE_FRAGMENT_SHADER = """
+            precision mediump float;
+            uniform vec4 uColor;
+            void main() {
+                gl_FragColor = uColor;
             }
         """.trimIndent()
     }

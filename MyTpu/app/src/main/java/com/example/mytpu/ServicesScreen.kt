@@ -43,7 +43,8 @@ internal fun ServicesScreen(
 ) {
     var preview by remember { mutableStateOf<ServicePreview?>(null) }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(DemoSpacing.page)
+            .padding(bottom = 72.dp),
         verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
     ) {
         Text("Сервисы", style = MaterialTheme.typography.headlineLarge)
@@ -203,6 +204,7 @@ private fun serviceIcon(id: String): Int = when (id) {
     "lk" -> R.drawable.ic_demo_user
     "rasp" -> R.drawable.ic_demo_calendar
     "moodle" -> R.drawable.ic_demo_book
+    "codelab" -> R.drawable.ic_demo_code
     "mail" -> R.drawable.ic_demo_mail
     "help" -> R.drawable.ic_demo_help
     "docs" -> R.drawable.ic_demo_docs

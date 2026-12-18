@@ -4,7 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,7 +52,8 @@ internal fun ProfileScreen(
 ) {
     var confirmExit by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DemoSpacing.page)
+            .padding(bottom = 72.dp),
         verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -62,16 +65,12 @@ internal fun ProfileScreen(
                 Modifier.fillMaxWidth().padding(DemoSpacing.page),
                 horizontalArrangement = Arrangement.spacedBy(DemoSpacing.gap), verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    modifier = Modifier.size(52.dp), shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        val initials = profile.name.split(' ').filter(String::isNotBlank).take(2)
-                            .joinToString("") { it.take(1).uppercase() }
-                        Text(initials, style = MaterialTheme.typography.titleLarge)
-                    }
-                }
+                ProfileAvatar(
+                    profile = profile,
+                    shape = MaterialTheme.shapes.medium,
+                    textStyle = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.size(52.dp),
+                )
                 Column(Modifier.weight(1f)) {
                     Text(profile.name, style = MaterialTheme.typography.titleLarge)
                     Text(stringResource(R.string.demo_signed_in), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -84,9 +83,12 @@ internal fun ProfileScreen(
         OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Column(Modifier.padding(DemoSpacing.page), verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)) {
                 Text(stringResource(R.string.theme_heading), style = MaterialTheme.typography.titleMedium)
-                Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(DemoSpacing.small)) {
+                Row(
+                    Modifier.selectableGroup().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(DemoSpacing.small),
+                ) {
                     DemoTheme.entries.forEach { option ->
-                        ThemeTile(option, theme == option, Modifier.weight(1f)) { onTheme(option) }
+                        ThemeTile(option, theme == option, Modifier.weight(1f).fillMaxHeight()) { onTheme(option) }
                     }
                 }
             }
@@ -186,7 +188,8 @@ private fun ThemeTile(theme: DemoTheme, selected: Boolean, modifier: Modifier, o
             Text(
                 stringResource(if (theme == DemoTheme.LIGHT) R.string.theme_light_hint else R.string.theme_graphite_hint),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
             )
         }
     }

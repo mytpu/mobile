@@ -2,18 +2,22 @@ package com.example.mytpu
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -35,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,70 +49,46 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-private data class BoardWidget(val id: String, val title: String, val service: String)
-
-private val BOARD_WIDGETS = listOf(
-    BoardWidget("today", "Сегодня", "Расписание"),
-    BoardWidget("deadlines", "Дедлайны", "Moodle"),
-    BoardWidget("inbox", "Почта и курсы", "Почта"),
-    BoardWidget("marks", "Оценки", "Личный кабинет"),
-    BoardWidget("requests", "Заявки", "help.tpu.ru"),
-)
-
 @Composable
 internal fun HomeScreen(
     profile: UserProfile,
     onSchedule: () -> Unit,
     onAssistant: () -> Unit,
+    onAcademics: () -> Unit,
+    onOpenBuilding: (String) -> Unit,
     readAcademic: suspend (AcademicResource) -> AcademicState
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("board", Context.MODE_PRIVATE) }
-    var hidden by remember { mutableStateOf(prefs.getStringSet("hidden", emptySet()) ?: emptySet()) }
-    var order by remember {
+    var items by remember {
         mutableStateOf(
-            prefs.getString("order", null)?.split(",")?.filter { it in BOARD_WIDGETS.map { w -> w.id } }
-                ?.takeIf { it.isNotEmpty() } ?: BOARD_WIDGETS.map { it.id }
-        )
-    }
-    var sizes by remember {
-        mutableStateOf(
-            (prefs.getString("sizes", null)?.split(";")?.mapNotNull { entry ->
-                val parts = entry.split("=")
-                if (parts.size == 2) parts[0] to parts[1] else null
-            }?.toMap()) ?: emptyMap<String, String>()
+            if (prefs.contains(BoardModel.STORAGE_KEY)) {
+                BoardModel.read(prefs.getString(BoardModel.STORAGE_KEY, null))
+            } else {
+                val sizes = prefs.getString(BoardModel.LEGACY_SIZES, null)?.split(";")?.mapNotNull { entry ->
+                    val parts = entry.split("=")
+                    if (parts.size == 2) parts[0] to parts[1] else null
+                }?.toMap() ?: emptyMap()
+                BoardModel.fromLegacy(
+                    hidden = prefs.getStringSet(BoardModel.LEGACY_HIDDEN, emptySet()),
+                    order = prefs.getString(BoardModel.LEGACY_ORDER, null),
+                    sizes = sizes,
+                ).also { migrated ->
+                    prefs.edit().putString(BoardModel.STORAGE_KEY, BoardModel.write(migrated)).apply()
+                }
+            }
         )
     }
     var configure by remember { mutableStateOf(false) }
 
-    fun defaultSize(id: String) = if (id == "today") "L" else "M"
-
-    fun setHidden(id: String, hide: Boolean) {
-        hidden = if (hide) hidden + id else hidden - id
-        prefs.edit().putStringSet("hidden", hidden).apply()
+    fun update(next: List<BoardItem>) {
+        items = next
+        prefs.edit().putString(BoardModel.STORAGE_KEY, BoardModel.write(next)).apply()
     }
-
-    fun move(id: String, direction: Int) {
-        val index = order.indexOf(id)
-        val target = index + direction
-        if (index < 0 || target !in order.indices) return
-        order = order.toMutableList().also {
-            val saved = it[index]
-            it[index] = it[target]
-            it[target] = saved
-        }
-        prefs.edit().putString("order", order.joinToString(",")).apply()
-    }
-
-    fun setSize(id: String, size: String) {
-        sizes = sizes + (id to size)
-        prefs.edit().putString("sizes", sizes.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
-    }
-
-    val orderedWidgets = order.mapNotNull { id -> BOARD_WIDGETS.firstOrNull { it.id == id } }
 
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(DemoSpacing.page),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(DemoSpacing.page)
+            .padding(bottom = 72.dp),
         verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
     ) {
         val now = remember { Calendar.getInstance() }
@@ -133,7 +114,7 @@ internal fun HomeScreen(
             }
         }
 
-        val visible = orderedWidgets.filter { it.id !in hidden }
+        val visible = items.filter { it.visible }
         if (visible.isEmpty()) {
             OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.padding(DemoSpacing.page), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -144,15 +125,19 @@ internal fun HomeScreen(
                 }
             }
         } else {
-            visible.forEach { widget ->
-                val size = sizes[widget.id] ?: defaultSize(widget.id)
-                val onSize = { newSize: String -> setSize(widget.id, newSize) }
-                when (widget.id) {
-                    "today" -> TodayWidget(widget, size, readAcademic, onSize)
-                    "deadlines" -> DeadlinesWidget(widget, size, onSize)
-                    "inbox" -> InboxWidget(widget, size, onSize)
-                    "marks" -> MarksWidget(widget, size, readAcademic, onSize)
-                    "requests" -> RequestsWidget(widget, size, onSize)
+            BoardGrid(
+                items = visible,
+                onReorder = { from, to -> update(BoardModel.reorder(items, from, to)) },
+                onGrid = { id, cols, rows -> update(BoardModel.setGrid(items, id, cols, rows)) },
+                onHide = { id -> update(BoardModel.toggle(items, id)) },
+            ) { item, tools ->
+                val meta = BoardModel.widget(item.id)
+                when (item.id) {
+                    "today" -> TodayWidget(meta, item, readAcademic, tools, onSchedule, onOpenBuilding)
+                    "deadlines" -> DeadlinesWidget(meta, item, tools)
+                    "inbox" -> InboxWidget(meta, item, tools)
+                    "marks" -> MarksWidget(meta, item, readAcademic, tools, onAcademics)
+                    "requests" -> RequestsWidget(meta, item, tools)
                 }
             }
         }
@@ -174,12 +159,7 @@ internal fun HomeScreen(
             onDismiss = { configure = false },
             actions = {
                 AppDialogSecondaryButton("Сбросить", onClick = {
-                    hidden = emptySet()
-                    order = BOARD_WIDGETS.map { it.id }
-                    sizes = emptyMap<String, String>()
-                    prefs.edit().putStringSet("hidden", emptySet())
-                        .putString("order", order.joinToString(","))
-                        .putString("sizes", "").apply()
+                    update(BoardModel.reset())
                 })
                 AppDialogPrimaryButton("Готово", onClick = { configure = false })
             }
@@ -187,27 +167,37 @@ internal fun HomeScreen(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("Отметьте виджеты, которые показывать на доске. Размер каждого виджета — под его карточкой.",
+                    Text("Отметьте виджеты, которые показывать на доске. Размер и настройка — на обороте карточки.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    orderedWidgets.forEachIndexed { index, widget ->
+                    items.forEachIndexed { index, item ->
+                        val widget = BoardModel.widget(item.id)
                         Column {
                             Row(
-                                Modifier.fillMaxWidth().clickable { setHidden(widget.id, widget.id !in hidden) },
+                                Modifier.fillMaxWidth().clickable {
+                                    update(BoardModel.toggle(items, item.id))
+                                },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
-                                    checked = widget.id !in hidden,
-                                    onCheckedChange = { checked -> setHidden(widget.id, !checked) }
+                                    checked = item.visible,
+                                    onCheckedChange = { checked ->
+                                        update(
+                                            items.map {
+                                                if (it.id == item.id) it.copy(visible = checked) else it
+                                            }
+                                        )
+                                    }
                                 )
                                 Column(Modifier.weight(1f)) {
                                     Text(widget.title, style = MaterialTheme.typography.titleSmall)
                                     Text(widget.service, style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                TextButton(onClick = { move(widget.id, -1) }, enabled = index > 0) { Text("↑") }
-                                TextButton(onClick = { move(widget.id, 1) },
-                                    enabled = index < orderedWidgets.size - 1) { Text("↓") }
+                                TextButton(onClick = { update(BoardModel.move(items, item.id, -1)) },
+                                    enabled = index > 0) { Text("↑") }
+                                TextButton(onClick = { update(BoardModel.move(items, item.id, 1)) },
+                                    enabled = index < items.size - 1) { Text("↓") }
                             }
                         }
                     }
@@ -231,10 +221,9 @@ private fun DemoChip() {
 
 @Composable
 private fun WidgetCard(
-    widget: BoardWidget,
+    widget: BoardWidgetInfo,
     badge: String? = null,
-    size: String? = null,
-    onSize: ((String) -> Unit)? = null,
+    tools: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     OutlinedCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -257,80 +246,147 @@ private fun WidgetCard(
                 }
                 Text(widget.service, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                tools()
             }
             content()
-            if (size != null && onSize != null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Размер", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    listOf("S", "M", "L").forEach { option ->
-                        Surface(
-                            onClick = { onSize(option) },
-                            shape = MaterialTheme.shapes.small,
-                            color = if (option == size) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (option == size) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant
-                            )
-                        ) {
-                            Text(
-                                option,
-                                Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (option == size) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
 
 @Composable
 private fun TodayWidget(
-    widget: BoardWidget,
-    size: String,
+    widget: BoardWidgetInfo,
+    item: BoardItem,
     readAcademic: suspend (AcademicResource) -> AcademicState,
-    onSize: (String) -> Unit
+    tools: @Composable RowScope.() -> Unit,
+    onSchedule: () -> Unit,
+    onOpenBuilding: (String) -> Unit
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<AcademicState>(AcademicState.Loading) }
     LaunchedEffect(attempt) { state = readAcademic(AcademicResource.SCHEDULE) }
     val source = (state as? AcademicState.Schedule)?.source
-    WidgetCard(widget, badge = if (source == "mock") "демо" else null, size = size, onSize = onSize) {
+    WidgetCard(widget, badge = if (source == "mock") "демо" else null, tools = tools) {
         when (val current = state) {
             AcademicState.Loading -> Text("Загружаем…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AcademicState.SignInRequired -> Unit
+            AcademicState.SignInRequired -> Text("Войдите через ТПУ, чтобы увидеть расписание.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             is AcademicState.Failure -> AcademicFailure(current) { attempt++ }
             is AcademicState.Schedule -> {
                 val weekday = todayWeekday()
                 val rows = current.rows.filter { it.dayOfWeek == weekday }.sortedBy { it.start ?: "" }
+                val minutes = nowMinutes()
+                val running = rows.firstOrNull { lesson ->
+                    val start = clockMinutes(lesson.start)
+                    val end = clockMinutes(lesson.end)
+                    start != null && end != null && minutes >= start && minutes < end
+                }
                 if (rows.isEmpty()) {
                     Text("Сегодня пар нет", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    rows.take(when (size) { "S" -> 2; "M" -> 4; else -> 6 }).forEachIndexed { index, lesson ->
-                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Column {
-                            Text(lesson.subject.orEmpty(), style = MaterialTheme.typography.titleSmall)
-                            val room = lesson.room?.let { " · ауд. $it" } ?: ""
+                    if (running != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Сейчас · ${running.start}–${running.end}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f))
+                                Text("ещё ${(clockMinutes(running.end) ?: minutes) - minutes} мин",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                            Text(running.subject.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                            if (!running.room.isNullOrBlank()) {
+                                RoomLinkText(running.room, running.building, onOpenBuilding)
+                            }
+                        }
+                    }
+                    val groups = groupSchedule(rows)
+                    val limit = BoardModel.rowsFor(item.cols, item.rows)
+                    groups.take(limit).forEachIndexed { index, group ->
+                        val previous = groups.getOrNull(index - 1)
+                        val gap = previous?.let { gapBetweenGroups(it, group) }
+                        if (gap is ScheduleGap.Window) {
                             Text(
-                                "${lesson.start.orEmpty()}–${lesson.end.orEmpty()}$room",
-                                style = MaterialTheme.typography.bodySmall,
+                                "Окно · " + if (gap.numbers.size == 1) "Свободна пара № ${gap.numbers.first()}"
+                                else "Свободны пары № ${gap.numbers.first()}–${gap.numbers.last()}",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        } else if (gap is ScheduleGap.Break) {
+                            Text("перемена ${gap.minutes} мин", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val isRunning = running != null && group.pairs.any { it == running }
+                        val isPast = minutes >= (clockMinutes(group.end) ?: Int.MAX_VALUE)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (group.number != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant
+                                    ) {
+                                        Text(
+                                            "${group.number} пара",
+                                            Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Text(
+                                    "${group.start}–${group.end}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isRunning) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (isRunning) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        Text("идёт", Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            if (group.pairs.size > 1) {
+                                Text(
+                                    if (group.pairs.size == 2) "сдвоенная пара"
+                                    else "${group.pairs.size} пары одновременно",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            group.pairs.forEach { pair ->
+                                Text(
+                                    pair.subject.orEmpty(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isPast) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                                val meta = listOfNotNull(
+                                    pair.kind?.takeIf { it.isNotBlank() },
+                                    pair.teacher?.takeIf { it.isNotBlank() }
+                                ).joinToString(" · ")
+                                Row {
+                                    if (meta.isNotBlank()) {
+                                        Text("$meta · ", style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    RoomLinkText(pair.room, pair.building, onOpenBuilding)
+                                }
+                            }
                         }
                     }
                 }
+                TextButton(onClick = onSchedule) { Text("Открыть раздел") }
             }
             else -> Unit
         }
@@ -338,9 +394,15 @@ private fun TodayWidget(
 }
 
 @Composable
-private fun DeadlinesWidget(widget: BoardWidget, size: String, onSize: (String) -> Unit) {
-    WidgetCard(widget, size = size, onSize = onSize) {
-        SiteDemoData.deadlines.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.deadlines.size })
+private fun DeadlinesWidget(
+    widget: BoardWidgetInfo,
+    item: BoardItem,
+    tools: @Composable RowScope.() -> Unit
+) {
+    WidgetCard(widget, tools = tools) {
+        SiteDemoData.deadlines.take(
+            BoardModel.rowsFor(item.cols, item.rows).coerceAtMost(SiteDemoData.deadlines.size)
+        )
             .forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column {
@@ -353,9 +415,15 @@ private fun DeadlinesWidget(widget: BoardWidget, size: String, onSize: (String) 
 }
 
 @Composable
-private fun InboxWidget(widget: BoardWidget, size: String, onSize: (String) -> Unit) {
-    WidgetCard(widget, size = size, onSize = onSize) {
-        SiteDemoData.inbox.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.inbox.size })
+private fun InboxWidget(
+    widget: BoardWidgetInfo,
+    item: BoardItem,
+    tools: @Composable RowScope.() -> Unit
+) {
+    WidgetCard(widget, tools = tools) {
+        SiteDemoData.inbox.take(
+            BoardModel.rowsFor(item.cols, item.rows).coerceAtMost(SiteDemoData.inbox.size)
+        )
             .forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(DemoSpacing.small),
@@ -396,52 +464,93 @@ private fun InboxWidget(widget: BoardWidget, size: String, onSize: (String) -> U
 
 @Composable
 private fun MarksWidget(
-    widget: BoardWidget,
-    size: String,
+    widget: BoardWidgetInfo,
+    item: BoardItem,
     readAcademic: suspend (AcademicResource) -> AcademicState,
-    onSize: (String) -> Unit
+    tools: @Composable RowScope.() -> Unit,
+    onAcademics: () -> Unit
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<AcademicState>(AcademicState.Loading) }
     LaunchedEffect(attempt) { state = readAcademic(AcademicResource.GRADES) }
     val source = (state as? AcademicState.Grades)?.source
-    WidgetCard(widget, badge = if (source == "mock") "демо" else null, size = size, onSize = onSize) {
+    WidgetCard(widget, badge = if (source == "mock") "демо" else null, tools = tools) {
         when (val current = state) {
             AcademicState.Loading -> Text("Загружаем…", color = MaterialTheme.colorScheme.onSurfaceVariant)
             AcademicState.SignInRequired -> Unit
             is AcademicState.Failure -> AcademicFailure(current) { attempt++ }
             is AcademicState.Grades -> {
-                val rows = current.rows
-                if (rows.isEmpty()) {
+                val scored = current.rows.filter { row ->
+                    row.score != null && row.maxScore != null && row.maxScore > 0 && row.score in 0..row.maxScore
+                }
+                if (scored.isEmpty()) {
                     Text("Оценок пока нет", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    val percent = rows.mapNotNull { row ->
-                        val max = row.maxScore
-                        val score = row.score
-                        if (max != null && max > 0 && score != null) score * 100 / max else null
+                    val average = Math.round(scored.map { percentOf(it.score!!, it.maxScore!!) }.average()).toInt()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("$average%", style = MaterialTheme.typography.headlineMedium)
+                        Spacer(Modifier.width(8.dp))
+                        Text("средний результат", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    val average = if (percent.isEmpty()) 0 else percent.sum() / percent.size
-                    Text("$average%", style = MaterialTheme.typography.headlineMedium)
-                    Text("средний результат", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    rows.take(when (size) { "S" -> 1; "M" -> 3; else -> 6 }).forEach { row ->
+                    val limit = BoardModel.rowsFor(item.cols, item.rows)
+                    scored.take(limit).forEachIndexed { index, row ->
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val percent = percentOf(row.score!!, row.maxScore!!)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(row.subject.orEmpty(), style = MaterialTheme.typography.titleSmall)
-                                Text("${row.score ?: "—"} / ${row.maxScore ?: "—"}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Box(
+                                    Modifier.fillMaxWidth().height(6.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp))
+                                ) {
+                                    Box(
+                                        Modifier.fillMaxWidth(percent / 100f).height(6.dp)
+                                            .background(
+                                                when {
+                                                    percent >= 70 -> MaterialTheme.colorScheme.primary
+                                                    percent >= 50 -> Color(0xFFB26A00)
+                                                    else -> MaterialTheme.colorScheme.error
+                                                },
+                                                RoundedCornerShape(4.dp)
+                                            )
+                                    )
+                                }
                             }
-                            Text("${row.score ?: "—"}", style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(10.dp))
+                            Text("${row.score} / ${row.maxScore}", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
+                TextButton(onClick = onAcademics) { Text("Открыть раздел") }
             }
             else -> Unit
         }
     }
+}
+
+@Composable
+private fun RoomLinkText(room: String?, building: String?, onOpenBuilding: (String) -> Unit) {
+    val id = buildingIdFromRoom(room, building)
+    val title = CAMPUS_BUILDINGS_3D.firstOrNull { it.id == id }?.title ?: building?.takeIf { it.isNotBlank() }
+    val label = listOfNotNull(
+        room?.takeIf { it.isNotBlank() }?.let { "ауд. $it" + (title?.let { t -> " ($t)" } ?: "") },
+        if (room.isNullOrBlank()) title else null
+    ).joinToString("")
+    if (label.isBlank()) return
+    Text(
+        label,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (id != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = if (id != null) Modifier.clickable { onOpenBuilding(id) } else Modifier
+    )
+}
+
+private fun nowMinutes(): Int {
+    val now = Calendar.getInstance()
+    return now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
 }
 
 @Composable
@@ -467,9 +576,15 @@ private fun todayWeekday(): String {
 }
 
 @Composable
-private fun RequestsWidget(widget: BoardWidget, size: String, onSize: (String) -> Unit) {
-    WidgetCard(widget, size = size, onSize = onSize) {
-        SiteDemoData.requests.take(when (size) { "S" -> 1; "M" -> 3; else -> SiteDemoData.requests.size })
+private fun RequestsWidget(
+    widget: BoardWidgetInfo,
+    item: BoardItem,
+    tools: @Composable RowScope.() -> Unit
+) {
+    WidgetCard(widget, tools = tools) {
+        SiteDemoData.requests.take(
+            BoardModel.rowsFor(item.cols, item.rows).coerceAtMost(SiteDemoData.requests.size)
+        )
             .forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column {

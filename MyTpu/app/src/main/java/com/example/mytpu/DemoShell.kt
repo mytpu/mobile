@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,17 +48,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import com.example.mytpu.ui.theme.DemoTheme
 
 private enum class DemoTab(val label: Int, val icon: Int) {
     HOME(R.string.demo_home, R.drawable.ic_demo_home),
     SCHEDULE(R.string.schedule_title, R.drawable.ic_demo_calendar),
+    STUDY(R.string.study_title, R.drawable.ic_demo_docs),
     CAMPUS(R.string.campus_title, R.drawable.ic_demo_map),
     SERVICES(R.string.demo_services, R.drawable.ic_demo_services),
     CHAT(R.string.chat_title, R.drawable.ic_demo_chat)
 }
+
+private val BOTTOM_TABS = listOf(
+    DemoTab.HOME, DemoTab.SCHEDULE, DemoTab.STUDY, DemoTab.CAMPUS, DemoTab.SERVICES
+)
 
 @Composable
 internal fun DemoShell(
@@ -71,7 +82,6 @@ internal fun DemoShell(
     var searchQuery by remember { mutableStateOf("") }
     var readIds by remember { mutableStateOf(setOf<String>()) }
     var onlyUnread by remember { mutableStateOf(false) }
-    var academicOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
     var campusFocusId by remember { mutableStateOf<String?>(null) }
     var scheduleQuery by remember(profile.id) { mutableStateOf("") }
     val closeSchedule = {
@@ -87,25 +97,43 @@ internal fun DemoShell(
             ShellTopBar(profile, theme, onTheme, unreadCount, { searchOpen = true }, { notificationsOpen = true }) {
                 profileOpen = !profileOpen
             }
-            Box(Modifier.weight(1f)) {
+            val showAssistantBall = tab != DemoTab.CHAT
+            Box(
+                Modifier.weight(1f).fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            ) {
+            Box(Modifier.fillMaxSize()) {
             if (profileOpen) {
                 ProfileScreen(
                     profile, theme, onTheme, viewModel.isLoggingOut, viewModel.logoutError,
                     { viewModel.logout { openBrowser(it) } },
                     onBack = { profileOpen = false }
                 )
-            } else if (BuildConfig.DEBUG && academicOpen) {
-                AcademicScreen(viewModel) { academicOpen = false }
             } else if (tab == DemoTab.SCHEDULE) {
-                ScheduleScreen(viewModel::readAcademic) { id ->
-                    campusFocusId = id
-                    tab = DemoTab.CAMPUS
-                }
+                ScheduleScreen(
+                    viewModel = viewModel,
+                    onOpenBuilding = { id ->
+                        campusFocusId = id
+                        tab = DemoTab.CAMPUS
+                    },
+                    openUrl = { openBrowser(Uri.parse(it)) },
+                    onAsk = { prompt ->
+                        viewModel.updateMLInput(prompt)
+                        tab = DemoTab.CHAT
+                    }
+                )
             } else {
                 when (tab) {
                     DemoTab.HOME -> HomeScreen(
-                        profile, { tab = DemoTab.SCHEDULE }, { tab = DemoTab.CHAT }, viewModel::readAcademic
+                        profile, { tab = DemoTab.SCHEDULE }, { tab = DemoTab.CHAT },
+                        { tab = DemoTab.STUDY },
+                        { id ->
+                            campusFocusId = id
+                            tab = DemoTab.CAMPUS
+                        },
+                        { resource -> viewModel.readAcademic(resource) }
                     )
+                    DemoTab.STUDY -> AcademicsScreen { resource -> viewModel.readAcademic(resource) }
                     DemoTab.CAMPUS -> CampusScreen(
                         openUrl = { openBrowser(Uri.parse(it)) },
                         focusId = campusFocusId,
@@ -115,7 +143,7 @@ internal fun DemoShell(
                         onSchedule = { tab = DemoTab.SCHEDULE },
                         onProfile = { profileOpen = true },
                         onAssistant = { tab = DemoTab.CHAT },
-                        onAcademic = { academicOpen = true },
+                        onAcademic = { tab = DemoTab.STUDY },
                         onAsk = { prompt ->
                             viewModel.updateMLInput(prompt)
                             tab = DemoTab.CHAT
@@ -127,10 +155,29 @@ internal fun DemoShell(
                 }
             }
             }
+            if (showAssistantBall) {
+                Surface(
+                    onClick = {
+                        if (tab == DemoTab.SCHEDULE) closeSchedule()
+                        profileOpen = false
+                        tab = DemoTab.CHAT
+                    },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 10.dp).size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_demo_chat), contentDescription = "Помощник")
+                    }
+                }
+            }
+            }
             if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, windowInsets = WindowInsets(0, 0, 0, 0)) {
-                    DemoTab.entries.forEach { item ->
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    BOTTOM_TABS.forEach { item ->
                         NavigationBarItem(
                             selected = item == tab && !profileOpen,
                             onClick = {
@@ -139,12 +186,19 @@ internal fun DemoShell(
                                     viewModel.closeSchedule()
                                     scheduleQuery = ""
                                 }
-                                academicOpen = false
                                 profileOpen = false
                                 tab = item
                             },
                             icon = { Icon(painterResource(item.icon), contentDescription = null) },
-                            label = { Text(stringResource(item.label), style = MaterialTheme.typography.labelSmall) },
+                            label = {
+                                Text(
+                                    stringResource(item.label),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -209,7 +263,7 @@ internal fun DemoShell(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 when (item.service) {
-                                    "moodle" -> "Moodle"
+                                    "moodle" -> "LMS"
                                     "mail" -> "Почта"
                                     "help" -> "Заявки"
                                     "rasp" -> "Расписание"
@@ -304,10 +358,14 @@ private fun ShellTopBar(
     onNotifications: () -> Unit,
     onAvatar: () -> Unit
 ) {
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
         Column {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BrandMark(24.dp)
@@ -331,20 +389,12 @@ private fun ShellTopBar(
                         Icon(painterResource(R.drawable.ic_demo_bell), contentDescription = "Уведомления")
                     }
                 }
-                Surface(
+                ProfileAvatar(
+                    profile = profile,
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    contentColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.size(32.dp).clickable(onClick = onAvatar)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            profile.name.split(' ').filter(String::isNotBlank).take(2)
-                                .joinToString("") { it.take(1).uppercase() },
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.size(32.dp).clickable(onClick = onAvatar),
+                )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }

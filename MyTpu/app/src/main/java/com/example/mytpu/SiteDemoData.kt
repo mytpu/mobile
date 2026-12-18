@@ -79,10 +79,11 @@ object SiteDemoData {
     val services = listOf(
         DemoService("lk", "Личный кабинет", "Успеваемость, зачётка, справки", "https://lk.tpu.ru", false),
         DemoService("rasp", "Расписание", "Пары, аудитории, преподаватели", "https://rasp.tpu.ru", true),
-        DemoService("moodle", "Moodle", "Курсы, задания, дедлайны", "https://lms.tpu.ru", false),
+        DemoService("moodle", "LMS", "Moodle: курсы, задания, дедлайны", "https://lms.tpu.ru", false),
+        DemoService("codelab", "CodeLab", "Единый Git в сети Политеха", "https://codelab.tpu.ru", false),
         DemoService("mail", "Почта", "Письма от деканата и преподавателей", "https://mail.tpu.ru", false),
         DemoService("help", "Заявки", "help.tpu.ru: проблемы с сервисами", "https://help.tpu.ru", false),
-        DemoService("docs", "Инструкции", "devdocs.tpu.ru и справочные статьи", "https://devdocs.tpu.ru", true),
+        DemoService("docs", "Инструкции", "База знаний Политеха", "https://devdocs.tpu.ru", true),
     )
 
     val quickActions = listOf(
@@ -105,38 +106,9 @@ object SiteDemoData {
         DemoNotification("nt-4", "rasp", "Изменение в расписании", "Физика в пятницу перенесена из Л-4 в Л-2", "вчера", false),
     )
 
-    val buildings = listOf(
-        DemoBuilding("Главный корпус", "study", "пр. Ленина, 30"),
-        DemoBuilding("Учебный корпус № 1", "study", "ул. Советская, 73"),
-        DemoBuilding("Учебный корпус № 2", "study", "пр. Ленина, 43а"),
-        DemoBuilding("Учебный корпус № 3", "study", "пр. Ленина, 43"),
-        DemoBuilding("Учебный корпус № 4", "study", "пр. Ленина, 30а"),
-        DemoBuilding("Учебный корпус № 5", "study", "пр. Ленина, 30, стр. 1"),
-        DemoBuilding("Учебный корпус № 6", "study", "ул. Усова, 9в"),
-        DemoBuilding("Учебный корпус № 7", "study", "ул. Усова, 7, стр. 6"),
-        DemoBuilding("Учебный корпус № 8", "study", "ул. Усова, 7"),
-        DemoBuilding("Учебный корпус № 9", "study", "ул. Аркадия Иванова, 4"),
-        DemoBuilding("Учебный корпус № 10", "study", "пр. Ленина, 2"),
-        DemoBuilding("Учебный корпус № 11", "study", "пр. Ленина, 2, стр. 4"),
-        DemoBuilding("Учебный корпус № 15", "study", "пр. Ленина, 2, стр. 1"),
-        DemoBuilding("Учебный корпус № 18", "study", "ул. Савиных, 7"),
-        DemoBuilding("Учебный корпус № 19", "study", "ул. Советская, 73, стр. 1"),
-        DemoBuilding("Учебный корпус № 20", "study", "пр. Ленина, 2, стр. 5"),
-        DemoBuilding("Учебный корпус № 21", "study", "ул. Пирогова, 10б"),
-        DemoBuilding("НТБ", "study", "ул. Белинского, 53а"),
-        DemoBuilding("Кибер", "study", "ул. Советская, 84/3"),
-        DemoBuilding("Спорткорпус", "infra", "ул. Карпова, 4"),
-        DemoBuilding("СБИ", "infra", "ул. Белинского, 51"),
-        DemoBuilding("Санаторий", "infra", "ул. Усова, 13"),
-        DemoBuilding("Общежитие № 1", "dorm", "пр. Ленина, 45"),
-        DemoBuilding("Общежитие № 2", "dorm", "пр. Кирова, 4"),
-        DemoBuilding("Общежитие № 5", "dorm", "ул. Пирогова, 18"),
-        DemoBuilding("Общежитие № 6", "dorm", "ул. Пирогова, 18а"),
-        DemoBuilding("Общежитие № 7", "dorm", "ул. Усова, 13а"),
-        DemoBuilding("Общежитие № 10", "dorm", "ул. Вершинина, 31"),
-        DemoBuilding("Общежитие № 11", "dorm", "ул. Вершинина, 33"),
-        DemoBuilding("Общежитие № 12", "dorm", "ул. Вершинина, 37"),
-    )
+    val buildings = CAMPUS_BUILDINGS_3D
+        .map { DemoBuilding(it.title, it.kind, it.address) }
+        .sortedBy { it.title }
 
     fun todayPairs(): List<DemoPair> {
         val day = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)

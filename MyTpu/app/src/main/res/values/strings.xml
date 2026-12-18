@@ -69,6 +69,8 @@
     <string name="academic_title">Личные учебные данные</string>
     <string name="academic_attendance">Посещаемость</string>
     <string name="academic_grades">Оценки</string>
+    <string name="academic_absences">Посещения</string>
+    <string name="study_title">Учёба</string>
     <string name="academic_loading">Загружаем учебные данные…</string>
     <string name="academic_empty">Записей пока нет</string>
     <string name="academic_error">Не удалось загрузить учебные данные.</string>
