@@ -1,7 +1,16 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val webOrigin = providers.gradleProperty("mytpu.webOrigin").orElse("https://mytpu.example.invalid/").get()
+val appLinkHost = providers.gradleProperty("mytpu.appLinkHost").orElse("mytpu.example.invalid").get()
+val webUri = URI.create(webOrigin)
+require(webUri.scheme == "https" && webUri.host != null && webUri.rawPath == "/"
+    && webUri.rawUserInfo == null && webUri.rawQuery == null && webUri.rawFragment == null)
+require(appLinkHost.matches(Regex("[A-Za-z0-9.-]+")) && appLinkHost == webUri.host)
 
 android {
     namespace = "com.example.mytpu"
@@ -19,9 +28,17 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["mytpuAppLinkHost"] = appLinkHost
+        buildConfigField("String", "APP_LINK_HOST", "\"$appLinkHost\"")
+        buildConfigField("String", "WEB_ORIGIN", "\"$webOrigin\"")
     }
 
     buildTypes {
+        debug {
+            if (!providers.gradleProperty("mytpu.webOrigin").isPresent) {
+                buildConfigField("String", "WEB_ORIGIN", "\"http://localhost:5173/\"")
+            }
+        }
         release {
             optimization {
                 enable = false
@@ -33,6 +50,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }
