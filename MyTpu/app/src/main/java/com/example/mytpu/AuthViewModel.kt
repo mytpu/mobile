@@ -116,8 +116,15 @@ class AuthViewModel : ViewModel() {
                 result
             }
             AcademicState.SignInRequired -> {
-                clearSession(R.string.auth_expired)
-                result
+                val rejected = sessionRejectedByServer { ApiClient.auth.me("Bearer $current") }
+                if (token != current || isLoggingOut) return AcademicState.SignInRequired
+                if (rejected) {
+                    clearSession(R.string.auth_expired)
+                    result
+                } else {
+                    // identity сессию подтвердил: это ошибка учебного маршрута, а не выход из приложения.
+                    AcademicState.Failure(R.string.academic_error, retry = true)
+                }
             }
             is AcademicState.Failure -> cachedAcademic(resource, week) ?: result
             else -> result
