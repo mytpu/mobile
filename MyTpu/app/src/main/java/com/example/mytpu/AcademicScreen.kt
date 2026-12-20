@@ -39,7 +39,6 @@ internal fun AcademicScreen(viewModel: AuthViewModel, onBack: () -> Unit) {
     ) {
         TextButton(onClick = onBack) { Text(stringResource(R.string.schedule_back)) }
         Text(stringResource(R.string.academic_title), style = MaterialTheme.typography.headlineMedium)
-        Text(stringResource(R.string.calendar_demo), style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(DemoSpacing.small)) {
             AcademicResource.entries.forEach { option ->
                 FilterChip(
@@ -58,6 +57,13 @@ private fun AcademicSection(resource: AcademicResource, load: suspend (AcademicR
     var attempt by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<AcademicState>(AcademicState.Loading) }
     LaunchedEffect(attempt) { state = load(resource) }
+    val demo = when (val result = state) {
+        is AcademicState.Schedule -> result.demo
+        is AcademicState.Attendance -> result.demo
+        is AcademicState.Grades -> result.demo
+        else -> false
+    }
+    if (demo) Text(stringResource(R.string.calendar_demo), style = MaterialTheme.typography.labelLarge)
     when (val result = state) {
         AcademicState.Loading -> Text(stringResource(R.string.academic_loading))
         AcademicState.SignInRequired -> Unit
