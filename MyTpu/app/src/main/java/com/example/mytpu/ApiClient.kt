@@ -10,6 +10,9 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 
 interface AuthApi {
+    @POST("api/auth/mobile/start")
+    suspend fun prepare(@Body data: MobilePrepare): Response<MobileStart>
+
     @POST("api/auth/mobile/exchange")
     suspend fun exchange(@Body data: MobileExchange): Response<MobileSession>
 
@@ -25,7 +28,8 @@ object ApiClient {
 
     private val retrofit = retrofit(BuildConfig.WEB_ORIGIN, http)
     private val scheduleRetrofit = scheduleRetrofit(BuildConfig.WEB_ORIGIN)
-    val auth: AuthApi = retrofit.create(AuthApi::class.java)
+    val auth: AuthApi = retrofit(BuildConfig.WEB_ORIGIN, http.newBuilder().callTimeout(15, TimeUnit.SECONDS).build())
+        .create(AuthApi::class.java)
     val assistant: MLApi = retrofit.create(MLApi::class.java)
     val schedule: ScheduleApi = scheduleRetrofit.create(ScheduleApi::class.java)
     internal val calendar: CalendarApi = scheduleRetrofit.create(CalendarApi::class.java)

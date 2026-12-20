@@ -33,7 +33,9 @@ class AuthViewModel : ViewModel() {
     var isMLProcessing by mutableStateOf(false)
         private set
 
-    private var verifier: String? = null
+    private data class LoginAttempt(val verifier: String, val binding: String)
+
+    private var loginAttempt: LoginAttempt? = null
     private var token: String? = null
     private var conversationId: String? = null
     private var chatRequest: Job? = null
@@ -78,32 +80,50 @@ class AuthViewModel : ViewModel() {
         calendar.reset()
     }
 
-    fun loginUrl(): Uri {
+    fun startLogin(openBrowser: (Uri) -> Boolean) {
+        if (uiState !is UiState.SignIn) return
+        loginAttempt = null
+        uiState = UiState.Loading
         val random = ByteArray(32).also(SecureRandom()::nextBytes)
         val key = encode(random)
-        verifier = key
-        return Uri.parse(BuildConfig.WEB_ORIGIN).buildUpon()
-            .appendEncodedPath("api/auth/mobile/start")
-            .appendQueryParameter("challenge", challenge(key))
-            .build()
-    }
-
-    fun browserUnavailable() {
-        verifier = null
-        uiState = UiState.SignIn(R.string.auth_browser_error)
+        viewModelScope.launch {
+            val start = try {
+                val response = ApiClient.auth.prepare(MobilePrepare(challenge(key)))
+                response.errorBody()?.close()
+                response.body()
+            } catch (_: IOException) {
+                null
+            } catch (_: com.google.gson.JsonParseException) {
+                null
+            }
+            if (start == null || !validToken(start.ticket) || !validToken(start.attempt)) {
+                uiState = UiState.SignIn(R.string.auth_login_error)
+                return@launch
+            }
+            loginAttempt = LoginAttempt(key, start.attempt)
+            uiState = UiState.SignIn()
+            val url = Uri.parse(BuildConfig.WEB_ORIGIN).buildUpon()
+                .appendEncodedPath("api/auth/mobile/start")
+                .appendQueryParameter("ticket", start.ticket)
+                .build()
+            if (!openBrowser(url)) {
+                loginAttempt = null
+                uiState = UiState.SignIn(R.string.auth_browser_error)
+            }
+        }
     }
 
     fun finishLogin(result: Uri) {
         if (!isReturn(result)) return
-        val key = verifier
-        if (key == null) {
+        val attempt = loginAttempt
+        if (attempt == null) {
             if (uiState is UiState.SignIn) uiState = UiState.SignIn(R.string.auth_login_error)
             return
         }
-        if (result.getQueryParameter("attempt") != challenge(key)) return
-        verifier = null
-        val code = result.getQueryParameter("code")
-        if (code.isNullOrBlank() || result.getQueryParameter("error") != null) {
+        if (result.getQueryParameters("attempt").singleOrNull() != attempt.binding) return
+        loginAttempt = null
+        val code = result.getQueryParameters("code").singleOrNull()
+        if (code == null || !validToken(code) || result.getQueryParameter("error") != null) {
             uiState = UiState.SignIn(R.string.auth_login_error)
             return
         }
@@ -111,8 +131,12 @@ class AuthViewModel : ViewModel() {
         uiState = UiState.Loading
         viewModelScope.launch {
             val session = try {
-                ApiClient.auth.exchange(MobileExchange(code, key)).body()
+                val response = ApiClient.auth.exchange(MobileExchange(code, attempt.verifier, attempt.binding))
+                response.errorBody()?.close()
+                response.body()
             } catch (_: IOException) {
+                null
+            } catch (_: com.google.gson.JsonParseException) {
                 null
             }
             if (session == null) {
@@ -241,4 +265,10 @@ class AuthViewModel : ViewModel() {
 
     private fun challenge(key: String): String =
         encode(MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.US_ASCII)))
+
+    private fun validToken(value: String?): Boolean = value != null && loginToken.matches(value)
+
+    private companion object {
+        val loginToken = Regex("[A-Za-z0-9_-]{43}")
+    }
 }

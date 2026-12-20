@@ -3,6 +3,8 @@ package com.example.mytpu
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -40,8 +42,13 @@ class LocalIdentityTest {
     fun mockLoginReturnOpensProfileAndAllowsChatAndLogout() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("localIdentity") == "true")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            lateinit var startUrl: Uri
-            scenario.withAuth { startUrl = it.loginUrl() }
+            val launches = LinkedBlockingQueue<Uri>()
+            scenario.withAuth { auth -> auth.startLogin(launches::offer) }
+            val startUrl = checkNotNull(launches.poll(15, TimeUnit.SECONDS))
+            assertTrue(startUrl.getQueryParameter("challenge") == null)
+            val unrelatedReturn = Uri.parse("mytpu-demo://auth/return?attempt=unrelated&error=login_failed")
+            scenario.withAuth { it.finishLogin(unrelatedReturn) }
+            scenario.withAuth { assertEquals(UiState.SignIn(), it.uiState) }
 
             val (approval, browserBinding) = browser.newCall(Request.Builder().url(startUrl.toString()).build())
                 .execute().use { response ->

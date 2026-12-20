@@ -57,6 +57,11 @@ internal fun AssistantScreen(viewModel: AuthViewModel, openBrowser: (Uri) -> Boo
             ) {
                 Icon(painterResource(R.drawable.ic_demo_chat), null, tint = MaterialTheme.colorScheme.primary)
                 Text(stringResource(R.string.chat_tpu), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                if (viewModel.mlQuestion.isNotEmpty()) {
+                    TextButton(onClick = viewModel::newConversation, enabled = !viewModel.isLoggingOut) {
+                        Text(stringResource(R.string.chat_new_dialog))
+                    }
+                }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -64,12 +69,6 @@ internal fun AssistantScreen(viewModel: AuthViewModel, openBrowser: (Uri) -> Boo
             Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(DemoSpacing.page),
             verticalArrangement = Arrangement.spacedBy(DemoSpacing.gap)
         ) {
-            if (viewModel.mlQuestion.isNotEmpty()) {
-                TextButton(onClick = viewModel::newConversation, modifier = Modifier.align(Alignment.End),
-                    enabled = !viewModel.isLoggingOut) {
-                    Text(stringResource(R.string.chat_new_dialog))
-                }
-            }
             if (viewModel.mlQuestion.isNotEmpty()) {
                 Surface(
                     modifier = Modifier.align(Alignment.End).widthIn(max = 300.dp),

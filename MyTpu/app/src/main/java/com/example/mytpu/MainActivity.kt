@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,9 +51,7 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                         when (val state = viewModel.uiState) {
                             UiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                            is UiState.SignIn -> LoginScreen(state.error) {
-                                if (!openBrowser(viewModel.loginUrl())) viewModel.browserUnavailable()
-                            }
+                            is UiState.SignIn -> LoginScreen(state.error) { viewModel.startLogin(::openLoginBrowser) }
                             is UiState.SignedIn -> DemoShell(state.profile, viewModel, theme, {
                                 theme = it
                                 preferences.edit().putString("theme", it.name).apply()
@@ -71,6 +71,18 @@ class MainActivity : ComponentActivity() {
     private fun acceptReturn(intent: Intent) {
         if (intent.action == Intent.ACTION_VIEW) intent.data?.let(viewModel::finishLogin)
         intent.data = null
+    }
+
+    private fun openLoginBrowser(uri: Uri): Boolean {
+        val browser = CustomTabsClient.getPackageName(this, null) ?: return false
+        return try {
+            CustomTabsIntent.Builder().build().apply { intent.setPackage(browser) }.launchUrl(this, uri)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     private fun openBrowser(uri: Uri): Boolean {
