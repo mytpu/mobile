@@ -103,6 +103,10 @@ class AuthViewModel : ViewModel() {
         val result = academic.read(resource, current, week)
         if (token != current || isLoggingOut) return AcademicState.SignInRequired
         return when (result) {
+            is AcademicState.Disciplines -> {
+                DataCache.put(academicKey(resource, week), result.rows)
+                result
+            }
             is AcademicState.Schedule -> {
                 DataCache.put(academicKey(resource, week), result.rows)
                 result
@@ -133,18 +137,28 @@ class AuthViewModel : ViewModel() {
 
     /** v3 — с полями teacher/building/kind и посещениями; старые записи кэша не смешиваем. */
     private fun academicKey(resource: AcademicResource, week: String?) =
-        "academic:v3:${resource.name}" + (if (week != null) ":$week" else "")
+        "academic:v4:${resource.name}" + (if (week != null) ":$week" else "")
 
     private fun cachedAcademic(resource: AcademicResource, week: String?): AcademicState? = when (resource) {
         AcademicResource.SCHEDULE -> DataCache.get<List<AcademicLesson>>(
             academicKey(resource, week), object : TypeToken<List<AcademicLesson>>() {}.type
         )?.let { AcademicState.Schedule(it) }
-        AcademicResource.GRADES -> DataCache.get<List<AcademicGrade>>(
-            academicKey(resource, week), object : TypeToken<List<AcademicGrade>>() {}.type
-        )?.let { AcademicState.Grades(it) }
+        AcademicResource.GRADES -> DataCache.get<List<DisciplineRow>>(
+            academicKey(resource, week), object : TypeToken<List<DisciplineRow>>() {}.type
+        )?.let { AcademicState.Disciplines(it) }
+            ?: DataCache.get<List<AcademicGrade>>(
+                academicKey(resource, week), object : TypeToken<List<AcademicGrade>>() {}.type
+            )?.let { AcademicState.Grades(it) }
         AcademicResource.ABSENCES -> DataCache.get<List<AcademicAbsence>>(
             academicKey(resource, week), object : TypeToken<List<AcademicAbsence>>() {}.type
         )?.let { AcademicState.Absences(it) }
+            ?: DataCache.get<List<DisciplineRow>>(
+                academicKey(resource, week), object : TypeToken<List<DisciplineRow>>() {}.type
+            )?.let { rows ->
+                AcademicState.Absences(rows.map { row ->
+                    AcademicAbsence(row.name, row.detail?.missedContactHours, row.classroomHours, row.kind)
+                })
+            }
     }
 
     fun searchSchedule(query: String) {
