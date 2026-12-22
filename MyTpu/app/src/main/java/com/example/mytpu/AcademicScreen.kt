@@ -1,4 +1,4 @@
-package com.example.mytpu
+﻿package com.example.mytpu
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -97,6 +97,15 @@ internal fun AcademicsScreen(load: suspend (AcademicResource) -> AcademicState) 
                     TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.schedule_retry)) }
                 }
             }
+            is AcademicState.Disciplines -> if (current.rows.isEmpty()) {
+                EmptyStudy(
+                    icon = R.drawable.ic_demo_book,
+                    title = "Оценок пока нет",
+                    text = "API пока не вернул записи. Как только они появятся, экран заполнится автоматически."
+                )
+            } else {
+                DisciplinesView(current.rows)
+            }
             is AcademicState.Grades -> if (current.rows.isEmpty()) {
                 EmptyStudy(
                     icon = R.drawable.ic_demo_book,
@@ -194,7 +203,7 @@ private fun EmptyStudy(icon: Int, title: String, text: String) {
 }
 
 @Composable
-private fun SummaryItem(label: String, value: String, hint: String? = null, modifier: Modifier = Modifier) {
+internal fun SummaryItem(label: String, value: String, hint: String? = null, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
@@ -213,7 +222,7 @@ private fun SummaryItem(label: String, value: String, hint: String? = null, modi
 }
 
 @Composable
-private fun ToneLabel(text: String, tone: GradeTone) {
+internal fun ToneLabel(text: String, tone: GradeTone) {
     val color = when (tone) {
         GradeTone.OK -> MaterialTheme.colorScheme.primary
         GradeTone.WARN -> Color(0xFFB26A00)
@@ -225,7 +234,7 @@ private fun ToneLabel(text: String, tone: GradeTone) {
 /** Общая строка аккордеона как grade-item на сайте: подсветка открытой шапки, шеврон, плавная шторка. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StudyRow(
+internal fun StudyRow(
     expanded: Boolean,
     subject: String,
     kind: String?,
